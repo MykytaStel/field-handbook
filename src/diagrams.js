@@ -181,6 +181,34 @@ const FieldDiagrams = (() => {
         </g>
       </svg>
     `
+,
+    "knots-basic": `
+      <svg viewBox="0 0 340 160" class="diagram-svg" role="img" aria-label="Базові польові вузли">
+        <rect x="1" y="1" width="338" height="158" rx="8" fill="var(--surface-2)" stroke="var(--border)"/>
+        <g font-family="ui-monospace, monospace" font-size="10.5" text-anchor="middle">
+          <!-- Bowline -->
+          <rect x="12" y="12" width="100" height="134" rx="6" fill="var(--surface)" stroke="var(--border)"/>
+          <circle cx="62" cy="78" r="22" fill="none" stroke="var(--accent)" stroke-width="3"/>
+          <path d="M62 24 L62 54 M52 56 Q62 46 72 56" fill="none" stroke="var(--text)" stroke-width="3" stroke-linecap="round"/>
+          <text x="62" y="118" fill="var(--accent)" font-weight="700">БУЛІНЬ</text>
+          <text x="62" y="134" fill="var(--muted)">Незатяжна петля</text>
+
+          <!-- Clove Hitch -->
+          <rect x="120" y="12" width="100" height="134" rx="6" fill="var(--surface)" stroke="var(--border)"/>
+          <rect x="142" y="54" width="56" height="18" rx="4" fill="var(--surface-2)" stroke="var(--muted)" stroke-width="2"/>
+          <path d="M154 46 L154 80 M184 46 L184 80 M154 50 L184 76" fill="none" stroke="var(--ok)" stroke-width="3" stroke-linecap="round"/>
+          <text x="170" y="118" fill="var(--ok)" font-weight="700">ВИБЛЕНКА</text>
+          <text x="170" y="134" fill="var(--muted)">До опори / кілка</text>
+
+          <!-- Prusik -->
+          <rect x="228" y="12" width="100" height="134" rx="6" fill="var(--surface)" stroke="var(--border)"/>
+          <line x1="242" y1="62" x2="314" y2="62" stroke="var(--muted)" stroke-width="5" stroke-linecap="round"/>
+          <path d="M262 52 L262 72 M272 52 L272 72 M282 52 L282 72 M292 52 L292 72 M277 72 L277 92" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/>
+          <text x="278" y="118" fill="var(--text)" font-weight="700">ПРУСИК</text>
+          <text x="278" y="134" fill="var(--muted)">Схоплюючий (3×)</text>
+        </g>
+      </svg>
+    `
   };
 
   function get(name) {

@@ -32,17 +32,26 @@
         const parsed = JSON.parse(raw);
         return {
           mastered: Array.isArray(parsed.mastered) ? parsed.mastered : [],
+          bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
+          srs: parsed.srs && typeof parsed.srs === "object" ? parsed.srs : {},
           customCards: Array.isArray(parsed.customCards) ? parsed.customCards : [],
           checklist: parsed.checklist && typeof parsed.checklist === "object" ? parsed.checklist : {},
           batteries: Array.isArray(parsed.batteries) ? parsed.batteries : [],
           tqTimers: Array.isArray(parsed.tqTimers) ? parsed.tqTimers : [],
+          roster: Array.isArray(parsed.roster) ? parsed.roster : [],
+          gear: Array.isArray(parsed.gear) ? parsed.gear : [],
+          handover: parsed.handover && typeof parsed.handover === "object" ? parsed.handover : { sit: "", chk: "", pwr: "" },
           notes: typeof parsed.notes === "string" ? parsed.notes : "",
+          vaultEncrypted: parsed.vaultEncrypted || null,
           uavEnabled: parsed.uavEnabled !== undefined ? Boolean(parsed.uavEnabled) : true,
+          gloveMode: Boolean(parsed.gloveMode),
+          vibrate: Boolean(parsed.vibrate),
+          lastBackupAt: parsed.lastBackupAt || null,
           night: Boolean(parsed.night)
         };
       }
     } catch (_) {}
-    return { mastered: [], customCards: [], checklist: {}, batteries: [], tqTimers: [], notes: "", uavEnabled: true, night: false };
+    return { mastered: [], bookmarks: [], srs: {}, customCards: [], checklist: {}, batteries: [], tqTimers: [], roster: [], gear: [], handover: { sit: "", chk: "", pwr: "" }, notes: "", vaultEncrypted: null, uavEnabled: true, gloveMode: false, vibrate: false, lastBackupAt: null, night: false };
   }
 
   function saveState() {
@@ -76,7 +85,8 @@
   function filteredCards() {
     const q = ui.search.trim().toLowerCase();
     return allCards().filter((c) => {
-      if (ui.category !== "Усі" && c.category !== ui.category) return false;
+      if (ui.category === "★ Обрані" && !state.bookmarks.includes(c.id)) return false;
+      if (ui.category !== "Усі" && ui.category !== "★ Обрані" && c.category !== ui.category) return false;
       if (ui.onlyUnmastered && state.mastered.includes(c.id)) return false;
       if (!q) return true;
       const hay = [
@@ -92,7 +102,7 @@
 
   /* ---------- Handbook Rendering ---------- */
   function renderCategoryChips() {
-    const cats = ["Усі", ...new Set(allCards().map((c) => c.category))];
+    const cats = ["Усі", "★ Обрані", ...new Set(allCards().map((c) => c.category))];
     const wrap = document.getElementById("cat-chips");
     wrap.innerHTML = cats.map((cat) => `
       <button class="chip ${ui.category === cat ? "active" : ""}" data-cat="${escapeHtml(cat)}">
@@ -154,6 +164,7 @@
             </div>
             <h3 class="kb-title">${escapeHtml(card.title)}</h3>
           </div>
+          <button class="btn-star ${state.bookmarks.includes(card.id) ? "active" : ""}" type="button" data-action="star" data-id="${escapeHtml(card.id)}" title="В обране">${state.bookmarks.includes(card.id) ? "★" : "☆"}</button>
         </div>
         ${card.summary ? `<p class="kb-summary">${escapeHtml(card.summary)}</p>` : ""}
         ${card.diagram && typeof FieldDiagrams !== "undefined" ? `<div class="diagram-wrap">${FieldDiagrams.get(card.diagram)}</div>` : ""}
@@ -214,6 +225,16 @@
       }, { passive: true });
     }
 
+    container.querySelectorAll("[data-action='star']").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.id;
+        if (state.bookmarks.includes(id)) state.bookmarks = state.bookmarks.filter((x) => x !== id);
+        else state.bookmarks.push(id);
+        saveState();
+        renderHandbook();
+      });
+    });
+
     container.querySelectorAll("[data-action='master']").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.dataset.id;
@@ -255,10 +276,12 @@
   /* ---------- Blitz 5-Question Drill ---------- */
   function startBlitz() {
     const pool = allCards().filter((c) => c.quiz_q && c.quiz_a);
-    const unmastered = pool.filter((c) => !state.mastered.includes(c.id));
-    const mastered = pool.filter((c) => state.mastered.includes(c.id));
+    const missed = pool.filter((c) => (state.srs[c.id] || 0) > 0).sort((a, b) => (state.srs[b.id] || 0) - (state.srs[a.id] || 0));
+    const missedIds = new Set(missed.map((c) => c.id));
+    const unmastered = pool.filter((c) => !missedIds.has(c.id) && !state.mastered.includes(c.id));
+    const mastered = pool.filter((c) => !missedIds.has(c.id) && state.mastered.includes(c.id));
     const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
-    const picked = [...shuffle(unmastered), ...shuffle(mastered)].slice(0, 5);
+    const picked = [...missed, ...shuffle(unmastered), ...shuffle(mastered)].slice(0, 5);
     if (!picked.length) {
       showToast("Немає карток із питаннями");
       return;
@@ -332,6 +355,7 @@
     if (yesBtn && noBtn) {
       yesBtn.addEventListener("click", () => {
         b.score += 1;
+        if (state.srs[card.id]) { state.srs[card.id] = Math.max(0, state.srs[card.id] - 1); saveState(); }
         if (!state.mastered.includes(card.id)) {
           state.mastered.push(card.id);
           saveState();
@@ -339,6 +363,7 @@
         advanceBlitz();
       });
       noBtn.addEventListener("click", () => {
+        state.srs[card.id] = (state.srs[card.id] || 0) + 1;
         state.mastered = state.mastered.filter((x) => x !== card.id);
         saveState();
         advanceBlitz();
@@ -472,7 +497,7 @@
       const uskStr = `X ${Math.round(usk.x)} Y ${Math.round(usk.y)}`;
       outEl.innerHTML = `
         <div class="result-line"><span>WGS-84</span><strong>${wgsStr}</strong><button class="btn btn-xs" type="button" data-copy="${escapeHtml(wgsStr)}">Коп.</button></div>
-        <div class="result-line"><span>MGRS (1м)</span><strong>${m.mgrs}</strong><button class="btn btn-xs" type="button" data-copy="${escapeHtml(m.mgrs)}">Коп.</button></div>
+        <div class="result-line"><span>MGRS (1м)</span><strong>${m.mgrs}</strong><div class="row" style="gap:4px;"><button class="btn btn-xs" type="button" data-copy="${escapeHtml(m.mgrs)}">Коп.</button><button class="btn btn-xs" type="button" data-qr="${escapeHtml(m.mgrs)}">QR</button></div></div>
         <div class="result-line"><span>UTM</span><span>${utmStr}</span><button class="btn btn-xs" type="button" data-copy="${escapeHtml(utmStr)}">Коп.</button></div>
         <div class="result-line"><span>УСК-2000 (Зона ${usk.zone})</span><strong>${uskStr}</strong><button class="btn btn-xs" type="button" data-copy="${escapeHtml(uskStr)}">Коп.</button></div>
       `;
@@ -485,6 +510,9 @@
             showToast(btn.dataset.copy);
           }
         });
+      });
+      outEl.querySelectorAll("[data-qr]").forEach((btn) => {
+        btn.addEventListener("click", () => openQrModal("Координата MGRS", btn.dataset.qr));
       });
     }
 
@@ -913,6 +941,400 @@
     });
   }
 
+  /* ---------- v2.0 Modules: QR, Geodesy+, FTB, Radio Horizon, Squad, Vault, Glove/Vibrate ---------- */
+  function buzz(pattern = 40) {
+    if (state.vibrate && navigator.vibrate) {
+      try { navigator.vibrate(pattern); } catch (_) {}
+    }
+  }
+
+  function openQrModal(title, text) {
+    if (typeof OfflineQR === "undefined") return;
+    try {
+      const svg = OfflineQR.toSvg(text, 220);
+      document.getElementById("qr-title").textContent = title;
+      document.getElementById("qr-svg-wrap").innerHTML = svg;
+      document.getElementById("qr-caption").textContent = text;
+      document.getElementById("qr-modal").classList.add("open");
+    } catch (e) {
+      showToast(e.message);
+    }
+  }
+
+  function checkBackupReminder() {
+    const el = document.getElementById("backup-warn");
+    if (!el) return;
+    const hasPersonal = state.customCards.length || state.notes.trim() || state.roster.length || state.batteries.length;
+    if (!hasPersonal) { el.style.display = "none"; return; }
+    const days = state.lastBackupAt ? Math.floor((Date.now() - state.lastBackupAt) / 86400000) : 999;
+    if (days >= 7) {
+      el.textContent = state.lastBackupAt
+        ? `Нагадування: останній бекап був ${days} дн. тому — зроби експорт (.json).`
+        : `Нагадування: у тебе є локальні нотатки/склад — зроби резервний експорт (.json).`;
+      el.style.display = "block";
+    } else {
+      el.style.display = "none";
+    }
+  }
+
+  function applyVaultUI() {
+    const locked = Boolean(state.vaultEncrypted);
+    const lockBox = document.getElementById("squad-vault-lock");
+    const squadBody = document.getElementById("squad-content");
+    const notesEl = document.getElementById("field-notes");
+    if (lockBox) lockBox.style.display = locked ? "block" : "none";
+    if (squadBody) squadBody.style.display = locked ? "none" : "block";
+    if (notesEl) {
+      notesEl.disabled = locked;
+      notesEl.placeholder = locked ? "Сейф заблоковано — відкрий у вкладці Відділення" : "Швидкі нотатки, орієнтири, списки спорядження...";
+    }
+  }
+
+  function renderRosterAndGear() {
+    const rWrap = document.getElementById("roster-list");
+    if (rWrap) {
+      rWrap.innerHTML = state.roster.length
+        ? state.roster.map((p) => `
+            <div class="bat-row">
+              <div>
+                <strong class="mono">${escapeHtml(p.call)}</strong> ${p.blood ? `<span class="tag tag-crit">${escapeHtml(p.blood)}</span>` : ""}
+                <div class="muted mono">${escapeHtml([p.gear, p.note].filter(Boolean).join(" • ") || "—")}</div>
+              </div>
+              <button class="btn btn-xs btn-danger" type="button" data-ros-del="${p.id}">×</button>
+            </div>
+          `).join("")
+        : `<p class="muted" style="margin:4px 0;">Список порожній. Дані зберігаються лише на цьому пристрої.</p>`;
+
+      rWrap.querySelectorAll("[data-ros-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.roster = state.roster.filter((x) => x.id !== btn.dataset.rosDel);
+          saveState();
+          renderRosterAndGear();
+        });
+      });
+    }
+
+    const gWrap = document.getElementById("gear-list");
+    if (gWrap) {
+      gWrap.innerHTML = state.gear.length
+        ? state.gear.map((g) => `
+            <div class="bat-row">
+              <div>
+                <strong class="mono">${escapeHtml(g.item)}</strong>
+                <div class="muted mono">У кого: ${escapeHtml(g.who)} • ${g.returned ? "Повернуто" : "На руках"}</div>
+              </div>
+              <div class="row" style="gap:6px;">
+                <button class="btn btn-xs ${g.returned ? "btn-ok" : ""}" type="button" data-gear-tog="${g.id}">${g.returned ? "✓" : "Повернути"}</button>
+                <button class="btn btn-xs btn-danger" type="button" data-gear-del="${g.id}">×</button>
+              </div>
+            </div>
+          `).join("")
+        : `<p class="muted" style="margin:4px 0;">Облік спільного майна порожній.</p>`;
+
+      gWrap.querySelectorAll("[data-gear-tog]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = state.gear.find((x) => x.id === btn.dataset.gearTog);
+          if (item) { item.returned = !item.returned; saveState(); renderRosterAndGear(); }
+        });
+      });
+      gWrap.querySelectorAll("[data-gear-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.gear = state.gear.filter((x) => x.id !== btn.dataset.gearDel);
+          saveState();
+          renderRosterAndGear();
+        });
+      });
+    }
+  }
+
+  function setupV2Modules() {
+    // Persistent storage request (protects PWA cache on Android/iOS)
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+
+    // Glove mode & vibration toggles
+    document.body.classList.toggle("glove", Boolean(state.gloveMode));
+    const gloveChk = document.getElementById("toggle-glove-mode");
+    const vibChk = document.getElementById("toggle-vibrate");
+    if (gloveChk) {
+      gloveChk.checked = Boolean(state.gloveMode);
+      gloveChk.addEventListener("change", () => {
+        state.gloveMode = gloveChk.checked;
+        document.body.classList.toggle("glove", state.gloveMode);
+        saveState();
+      });
+    }
+    if (vibChk) {
+      vibChk.checked = Boolean(state.vibrate);
+      vibChk.addEventListener("change", () => {
+        state.vibrate = vibChk.checked;
+        saveState();
+        if (state.vibrate) buzz(50);
+      });
+    }
+
+    // QR modal close
+    const qrModal = document.getElementById("qr-modal");
+    document.getElementById("qr-close").addEventListener("click", () => qrModal.classList.remove("open"));
+    qrModal.addEventListener("click", (e) => { if (e.target === qrModal) qrModal.classList.remove("open"); });
+
+    // QR triggers on 9-Line & SALUTE
+    document.getElementById("btn-qr-r9").addEventListener("click", () => {
+      const short = `9L:${document.getElementById("r9-mgrs").value.trim()}|${document.getElementById("r9-prio").value.slice(0,1)}|${document.getElementById("r9-litter").value.trim()}|${document.getElementById("r9-sec").value.slice(0,1)}`;
+      openQrModal("9-Line (стислий QR)", short);
+    });
+    document.getElementById("btn-qr-sal").addEventListener("click", () => {
+      const short = `SALUTE:${document.getElementById("sal-s").value.trim()}|${document.getElementById("sal-a").value.trim()}|${document.getElementById("sal-l").value.trim()}`;
+      openQrModal("SALUTE (QR)", short);
+    });
+
+    // DMR / Password / Callsign Generator
+    const kgOut = document.getElementById("keygen-out");
+    document.querySelectorAll("[data-gen]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (typeof SquadTools === "undefined") return;
+        const mode = btn.dataset.gen;
+        let val = "";
+        if (mode === "hex10") val = SquadTools.randomHex(10);
+        else if (mode === "hex40") val = SquadTools.randomHex(40);
+        else if (mode === "hex64") val = SquadTools.randomHex(64);
+        else if (mode === "pass") val = SquadTools.randomPassword(16);
+        else if (mode === "call") val = SquadTools.randomCallsigns(4).join(", ");
+        kgOut.style.display = "block";
+        kgOut.innerHTML = `<div class="result-line"><strong>${escapeHtml(val)}</strong><button class="btn btn-xs" type="button" id="kg-copy">Коп.</button></div>`;
+        document.getElementById("kg-copy").addEventListener("click", async () => {
+          try { await navigator.clipboard.writeText(val); showToast("Скопійовано"); } catch (_) {}
+        });
+      });
+    });
+
+    // TCCC DD-1380 Builder
+    const ddIds = ["dd-call", "dd-mech", "dd-zone", "dd-avpu", "dd-meds"];
+    const ddOut = document.getElementById("dd-out");
+    function updateDD() {
+      if (typeof SquadTools === "undefined") return;
+      ddOut.textContent = SquadTools.buildDD1380({
+        callsign: document.getElementById("dd-call").value.trim(),
+        time: FieldOps.fmt24(Date.now()),
+        mech: document.getElementById("dd-mech").value,
+        zone: document.getElementById("dd-zone").value.trim(),
+        tq: state.tqTimers.length ? state.tqTimers.map((t) => `${t.limb} ${FieldOps.fmt24(t.ts)}`).join(", ") : "Не накладався",
+        avpu: document.getElementById("dd-avpu").value,
+        meds: document.getElementById("dd-meds").value.trim()
+      });
+    }
+    ddIds.forEach((id) => document.getElementById(id).addEventListener("input", updateDD));
+    updateDD();
+    document.getElementById("btn-copy-dd").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(ddOut.textContent); showToast("DD-1380 скопійовано"); } catch (_) {}
+    });
+    document.getElementById("btn-qr-dd").addEventListener("click", () => {
+      const compact = `TCCC:${document.getElementById("dd-call").value.trim()}|${document.getElementById("dd-zone").value.trim()}|${document.getElementById("dd-avpu").value.slice(0,1)}|${document.getElementById("dd-meds").value.trim()}`;
+      openQrModal("DD-1380 (QR)", compact.slice(0, 120));
+    });
+
+    // Shift Schedule Generator
+    const shPre = document.getElementById("sh-pre");
+    const shOut = document.getElementById("sh-out");
+    function runShifts(totalH) {
+      try {
+        const raw = document.getElementById("sh-members").value.trim() || state.roster.map((p) => p.call).join(", ");
+        const rows = SquadTools.generateShifts({
+          members: raw.split(","),
+          startHour: Number(document.getElementById("sh-start").value) || 0,
+          shiftHours: Number(document.getElementById("sh-step").value) || 2,
+          totalHours: totalH
+        });
+        shPre.textContent = rows.map((r) => `${r.span}  →  ${r.who}`).join("\n");
+        shOut.style.display = "block";
+      } catch (e) {
+        showToast(e.message);
+      }
+    }
+    document.getElementById("btn-gen-shifts24").addEventListener("click", () => runShifts(24));
+    document.getElementById("btn-gen-shifts48").addEventListener("click", () => runShifts(48));
+    document.getElementById("btn-copy-shifts").addEventListener("click", async () => {
+      if (!shPre.textContent) return;
+      try { await navigator.clipboard.writeText(shPre.textContent); showToast("Графік скопійовано"); } catch (_) {}
+    });
+    document.getElementById("btn-qr-shifts").addEventListener("click", () => {
+      if (!shPre.textContent) { showToast("Спочатку згенеруй графік"); return; }
+      openQrModal("Графік (перші зміни)", shPre.textContent.slice(0, 120));
+    });
+
+    // Roster & Gear forms
+    document.getElementById("roster-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      state.roster.push({
+        id: "ros-" + Date.now(),
+        call: document.getElementById("ros-call").value.trim(),
+        blood: document.getElementById("ros-blood").value.trim(),
+        gear: document.getElementById("ros-gear").value.trim(),
+        note: document.getElementById("ros-note").value.trim()
+      });
+      saveState();
+      e.target.reset();
+      renderRosterAndGear();
+      showToast("Додано у відділення");
+    });
+    document.getElementById("gear-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      state.gear.unshift({
+        id: "gr-" + Date.now(),
+        item: document.getElementById("gear-item").value.trim(),
+        who: document.getElementById("gear-who").value.trim(),
+        returned: false
+      });
+      saveState();
+      e.target.reset();
+      renderRosterAndGear();
+    });
+
+    // Handover persistence
+    const hoSit = document.getElementById("ho-sit");
+    const hoChk = document.getElementById("ho-chk");
+    const hoPwr = document.getElementById("ho-pwr");
+    hoSit.value = state.handover.sit || "";
+    hoChk.value = state.handover.chk || "";
+    hoPwr.value = state.handover.pwr || "";
+    [hoSit, hoChk, hoPwr].forEach((el) => el.addEventListener("input", () => {
+      state.handover = { sit: hoSit.value, chk: hoChk.value, pwr: hoPwr.value };
+      saveState();
+    }));
+    document.getElementById("btn-copy-ho").addEventListener("click", async () => {
+      const txt = `=== ПЕРЕДАЧА ЗМІНИ ===\nОбстановка: ${hoSit.value || "—"}\nПеревірити: ${hoChk.value || "—"}\nЖивлення/зв'язок: ${hoPwr.value || "—"}`;
+      try { await navigator.clipboard.writeText(txt); showToast("Передачу зміни скопійовано"); } catch (_) {}
+    });
+
+    // Local Vault (AES-256-GCM lock/unlock for notes + squad)
+    document.getElementById("btn-vault-lock").addEventListener("click", async () => {
+      const pass = prompt("Встанови пароль для блокування Сейфа (Блокнот + Відділення):");
+      if (!pass || !pass.trim()) return;
+      try {
+        const secret = { notes: state.notes, roster: state.roster, gear: state.gear, handover: state.handover };
+        state.vaultEncrypted = await BackupCrypto.encryptJson(secret, pass.trim());
+        state.notes = "";
+        state.roster = [];
+        state.gear = [];
+        state.handover = { sit: "", chk: "", pwr: "" };
+        saveState();
+        document.getElementById("field-notes").value = "";
+        renderRosterAndGear();
+        applyVaultUI();
+        showToast("Сейф заблоковано (AES-256-GCM)");
+      } catch (e) {
+        showToast(e.message);
+      }
+    });
+
+    document.getElementById("btn-vault-unlock").addEventListener("click", async () => {
+      const pass = document.getElementById("vault-unlock-pass").value.trim();
+      if (!pass || !state.vaultEncrypted) return;
+      try {
+        const secret = await BackupCrypto.decryptJson(state.vaultEncrypted, pass);
+        state.notes = secret.notes || "";
+        state.roster = Array.isArray(secret.roster) ? secret.roster : [];
+        state.gear = Array.isArray(secret.gear) ? secret.gear : [];
+        state.handover = secret.handover || { sit: "", chk: "", pwr: "" };
+        state.vaultEncrypted = null;
+        saveState();
+        document.getElementById("vault-unlock-pass").value = "";
+        document.getElementById("field-notes").value = state.notes;
+        hoSit.value = state.handover.sit || "";
+        hoChk.value = state.handover.chk || "";
+        hoPwr.value = state.handover.pwr || "";
+        renderRosterAndGear();
+        applyVaultUI();
+        showToast("Сейф відкрито");
+      } catch (_) {
+        showToast("Невірний пароль сейфа");
+      }
+    });
+
+    // Direct Geodesy
+    document.getElementById("btn-calc-dir").addEventListener("click", () => {
+      const out = document.getElementById("dir-out");
+      try {
+        const p1 = NavMath.parseAnyCoord(document.getElementById("dir-start").value);
+        const az = parseFloat(document.getElementById("dir-az").value);
+        const d = parseFloat(document.getElementById("dir-dist").value);
+        const p2 = NavMath.directPoint(p1.lat, p1.lon, az, d);
+        const m2 = NavMath.wgs84ToMgrs(p2.lat, p2.lon, 5);
+        out.innerHTML = `
+          <div class="result-line"><span>Ціль WGS-84</span><strong>${p2.lat.toFixed(6)}, ${p2.lon.toFixed(6)}</strong></div>
+          <div class="result-line"><span>Ціль MGRS</span><strong>${m2.mgrs}</strong><button class="btn btn-xs" type="button" id="dir-qr">QR</button></div>
+        `;
+        document.getElementById("dir-qr").addEventListener("click", () => openQrModal("Ціль MGRS", m2.mgrs));
+      } catch (e) {
+        out.innerHTML = `<span style="color:var(--danger);">${escapeHtml(e.message)}</span>`;
+      }
+    });
+
+    // Inverse Geodesy
+    document.getElementById("btn-calc-inv").addEventListener("click", () => {
+      const out = document.getElementById("inv-out");
+      try {
+        const a = NavMath.parseAnyCoord(document.getElementById("inv-a").value);
+        const b = NavMath.parseAnyCoord(document.getElementById("inv-b").value);
+        const r = NavMath.inversePoints(a.lat, a.lon, b.lat, b.lon);
+        const decl = parseFloat(document.getElementById("az-decl").value) || 0;
+        const mag = NavMath.normalizeAngle(r.bearing - decl);
+        out.innerHTML = `
+          <div class="result-line"><span>Відстань</span><strong>${r.dist >= 1000 ? (r.dist / 1000).toFixed(2) + " км" : Math.round(r.dist) + " м"} (${Math.round(r.dist)} м)</strong></div>
+          <div class="result-line"><span>Істинний азимут</span><strong>${r.bearing.toFixed(1)}°</strong></div>
+          <div class="result-line"><span>Магнітний (з попр. ${decl}°)</span><strong>${mag.toFixed(1)}°</strong></div>
+        `;
+      } catch (e) {
+        out.innerHTML = `<span style="color:var(--danger);">${escapeHtml(e.message)}</span>`;
+      }
+    });
+
+    // Flash-to-Bang Timer
+    let ftbStart = null;
+    const ftbBtn = document.getElementById("btn-ftb");
+    const ftbOut = document.getElementById("ftb-out");
+    ftbBtn.addEventListener("click", () => {
+      if (ftbStart === null) {
+        ftbStart = performance.now();
+        ftbBtn.textContent = "СТОП (ЗВУК!)";
+        ftbBtn.classList.add("running");
+        ftbOut.textContent = "Відлік іде...";
+        buzz(30);
+      } else {
+        const sec = (performance.now() - ftbStart) / 1000;
+        ftbStart = null;
+        ftbBtn.textContent = "СТАРТ (СПАЛАХ)";
+        ftbBtn.classList.remove("running");
+        const temp = parseFloat(document.getElementById("ftb-temp").value) || 15;
+        const meters = NavMath.flashToBangMeters(sec, temp);
+        ftbOut.innerHTML = `
+          <div class="result-line"><span>Час затримки</span><strong>${sec.toFixed(2)} с</strong></div>
+          <div class="result-line"><span>Орієнтовна відстань</span><strong>~${meters} м (${(meters / 1000).toFixed(2)} км)</strong></div>
+        `;
+        buzz([40, 40, 40]);
+      }
+    });
+
+    // Radio Horizon Calculator
+    const rh1 = document.getElementById("rh-h1");
+    const rh2 = document.getElementById("rh-h2");
+    const rhOut = document.getElementById("rh-out");
+    function updateRH() {
+      const r = NavMath.radioHorizonKm(parseFloat(rh1.value) || 0, parseFloat(rh2.value) || 0);
+      rhOut.innerHTML = `
+        <div class="result-line"><span>Радіогоризонт (УКХ / БПЛА)</span><strong>~${r.radioKm.toFixed(1)} км</strong></div>
+        <div class="result-line"><span>Оптична пряма видимість</span><span>~${r.opticalKm.toFixed(1)} км</span></div>
+      `;
+    }
+    [rh1, rh2].forEach((el) => el.addEventListener("input", updateRH));
+    updateRH();
+
+    renderRosterAndGear();
+    applyVaultUI();
+    checkBackupReminder();
+  }
+
   function setupBaseTools() {
     // Add custom card
     document.getElementById("custom-card-form").addEventListener("submit", (e) => {
@@ -956,6 +1378,9 @@
         }
         const blob = new Blob([JSON.stringify(outObj, null, 2)], { type: "application/json" });
         const date = new Date().toISOString().slice(0, 10);
+        state.lastBackupAt = Date.now();
+        saveState();
+        checkBackupReminder();
         downloadBlob(blob, `field-handbook-${date}.${suffix}`);
         showToast(pass.trim() ? "Шифрований бекап збережено" : "Бекап збережено");
       } catch (err) {
@@ -1151,6 +1576,7 @@
     setupNavigation();
     setupUav();
     setupFieldOps();
+    setupV2Modules();
     setupBaseTools();
     initServiceWorker();
   }

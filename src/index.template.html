@@ -54,6 +54,7 @@
           <button class="chip active" type="button" data-subtab="exif">EXIF / OPSEC</button>
           <button class="chip" type="button" data-subtab="tq">Таймер турнікета</button>
           <button class="chip" type="button" data-subtab="reports">9-Line / SALUTE</button>
+          <button class="chip" type="button" data-subtab="squad">Відділення</button>
           <button class="chip" type="button" data-subtab="notes">Блокнот</button>
         </div>
 
@@ -75,6 +76,18 @@
               <button id="exif-dl-all" class="btn btn-primary btn-sm" type="button" style="display:none;">Зберегти всі очищені</button>
             </div>
             <div id="exif-results"></div>
+          </div>
+          <div class="panel">
+            <h2 class="panel-title">Генератор ключів DMR / паролів (локально)</h2>
+            <p class="muted" style="margin-top:0;">Криптостійкий генератор на базі Web Crypto. Нічого не зберігається в історії.</p>
+            <div class="row">
+              <button class="btn btn-sm" type="button" data-gen="hex10">DMR 10-hex</button>
+              <button class="btn btn-sm" type="button" data-gen="hex40">DMR 40-hex</button>
+              <button class="btn btn-sm" type="button" data-gen="hex64">AES-256 (64-hex)</button>
+              <button class="btn btn-sm" type="button" data-gen="pass">Пароль 16</button>
+              <button class="btn btn-sm" type="button" data-gen="call">4 позивні</button>
+            </div>
+            <div id="keygen-out" class="result-box" style="display:none;"></div>
           </div>
         </div>
 
@@ -103,6 +116,45 @@
               <button id="btn-clear-tq" class="btn btn-sm" type="button">Очистити список</button>
             </div>
             <div id="tq-list" style="margin-top:10px;"></div>
+          </div>
+          <div class="panel">
+            <h2 class="panel-title">Картка пораненого (TCCC / DD-1380)</h2>
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="dd-call">Позивний / ПІБ</label>
+                <input id="dd-call" type="text" placeholder="Позивний">
+              </div>
+              <div>
+                <label class="field-label" for="dd-mech">Механізм травми</label>
+                <select id="dd-mech">
+                  <option value="Уламкове">Уламкове</option>
+                  <option value="Кульове">Кульове</option>
+                  <option value="Вибухова / контузія">Вибухова / контузія</option>
+                  <option value="Опік">Опік</option>
+                  <option value="ДТП / падіння">ДТП / падіння</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="dd-zone">Зона ураження</label>
+                <input id="dd-zone" type="text" placeholder="Ліве стегно / груди">
+              </div>
+              <div>
+                <label class="field-label" for="dd-avpu">Свідомість (AVPU)</label>
+                <select id="dd-avpu">
+                  <option value="A (Притомний)">A — Притомний</option>
+                  <option value="V (На голос)">V — На голос</option>
+                  <option value="P (На біль)">P — На біль</option>
+                  <option value="U (Без свідомості)">U — Без свідомості</option>
+                </select>
+              </div>
+            </div>
+            <label class="field-label" for="dd-meds">Турнікет / ліки / допомога</label>
+            <input id="dd-meds" type="text" placeholder="CAT 14:15, оклюзійна, термоковдра">
+            <div class="result-box"><pre id="dd-out" class="report-pre"></pre></div>
+            <div class="row" style="margin-top:8px;">
+              <button id="btn-copy-dd" class="btn btn-primary btn-sm" type="button">Копіювати DD-1380</button>
+              <button id="btn-qr-dd" class="btn btn-sm" type="button">QR-код</button>
+            </div>
           </div>
         </div>
 
@@ -161,6 +213,7 @@
             </div>
             <div class="row" style="margin-top:8px;">
               <button id="btn-copy-r9" class="btn btn-primary btn-sm" type="button">Копіювати 9-Line</button>
+              <button id="btn-qr-r9" class="btn btn-sm" type="button">QR (коротко)</button>
             </div>
           </div>
 
@@ -189,6 +242,85 @@
             </div>
             <div class="row" style="margin-top:8px;">
               <button id="btn-copy-sal" class="btn btn-sm" type="button">Копіювати SALUTE</button>
+              <button id="btn-qr-sal" class="btn btn-sm" type="button">QR-код</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB: SQUAD (ROSTER, SHIFTS, HANDOVER, GEAR) -->
+        <div id="sub-squad" class="sub-panel" style="display:none;">
+          <div id="squad-vault-lock" class="vault-locked" style="display:none;margin-bottom:14px;">
+            <strong>Розділ зашифровано (Сейф AES-256-GCM)</strong>
+            <p class="muted">Введи пароль сейфа, щоб переглянути дані відділення та блокнот.</p>
+            <div class="row" style="justify-content:center;">
+              <input id="vault-unlock-pass" type="password" placeholder="Пароль сейфа" style="max-width:220px;">
+              <button id="btn-vault-unlock" class="btn btn-primary btn-sm" type="button">Відкрити</button>
+            </div>
+          </div>
+
+          <div id="squad-content">
+            <div class="panel">
+              <h2 class="panel-title">Генератор графіка чергувань</h2>
+              <label class="field-label" for="sh-members">Позивні через кому</label>
+              <input id="sh-members" type="text" placeholder="Сокіл, Граніт, Кедр, Ворон">
+              <div class="grid-2">
+                <div>
+                  <label class="field-label" for="sh-start">Початок (год 0–23)</label>
+                  <input id="sh-start" type="number" value="20" min="0" max="23">
+                </div>
+                <div>
+                  <label class="field-label" for="sh-step">Зміна (годин)</label>
+                  <select id="sh-step">
+                    <option value="2">2 години</option>
+                    <option value="3">3 години</option>
+                    <option value="4">4 години</option>
+                  </select>
+                </div>
+              </div>
+              <div class="row" style="margin-top:10px;">
+                <button id="btn-gen-shifts24" class="btn btn-primary btn-sm" type="button">Графік на 24 год</button>
+                <button id="btn-gen-shifts48" class="btn btn-sm" type="button">На 48 год</button>
+                <button id="btn-copy-shifts" class="btn btn-sm" type="button">Копіювати</button>
+                <button id="btn-qr-shifts" class="btn btn-sm" type="button">QR</button>
+              </div>
+              <div id="sh-out" class="result-box" style="display:none;"><pre id="sh-pre" class="report-pre"></pre></div>
+            </div>
+
+            <div class="panel">
+              <h2 class="panel-title">Картка відділення (локально)</h2>
+              <form id="roster-form" class="grid-2">
+                <input id="ros-call" type="text" placeholder="Позивний *" required>
+                <input id="ros-blood" type="text" placeholder="Група крові (напр. II+)">
+                <input id="ros-gear" type="text" placeholder="Зброя / рація / розмір">
+                <input id="ros-note" type="text" placeholder="Алергії / примітка">
+                <div style="grid-column:1/-1;">
+                  <button class="btn btn-primary btn-sm" type="submit">+ Додати побратима</button>
+                </div>
+              </form>
+              <div id="roster-list" style="margin-top:10px;"></div>
+            </div>
+
+            <div class="panel">
+              <h2 class="panel-title">Облік групового майна</h2>
+              <form id="gear-form" class="row" style="margin-bottom:8px;">
+                <input id="gear-item" type="text" placeholder="Прилад / БК (напр. Тепловізор #2)" style="flex:1;min-width:140px;" required>
+                <input id="gear-who" type="text" placeholder="У кого" style="width:120px;" required>
+                <button class="btn btn-primary btn-sm" type="submit">+</button>
+              </form>
+              <div id="gear-list"></div>
+            </div>
+
+            <div class="panel">
+              <h2 class="panel-title">Журнал передачі зміни (Handover)</h2>
+              <label class="field-label" for="ho-sit">Обстановка за зміну</label>
+              <input id="ho-sit" type="text" placeholder="Тихо / прольоти БПЛА / напрямки">
+              <label class="field-label" for="ho-chk">Що перевірити наступному</label>
+              <input id="ho-chk" type="text" placeholder="Генератор, заряд станцій, сектор">
+              <label class="field-label" for="ho-pwr">Залишок палива / батарей / зв'язок</label>
+              <input id="ho-pwr" type="text" placeholder="15 л бензину, 4 АКБ заряджені, зв'язок 5/5">
+              <div class="row" style="margin-top:10px;">
+                <button id="btn-copy-ho" class="btn btn-sm" type="button">Копіювати передачу зміни</button>
+              </div>
             </div>
           </div>
         </div>
@@ -201,7 +333,7 @@
             <textarea id="field-notes" style="min-height:220px;font-family:var(--font-mono);font-size:14px;" placeholder="Швидкі нотатки, орієнтири, списки спорядження..."></textarea>
             <div class="row" style="margin-top:8px;justify-content:space-between;">
               <span id="notes-status" class="muted mono">Збережено локально</span>
-              <button id="btn-copy-notes" class="btn btn-sm" type="button">Копіювати</button>
+              <div class="row" style="gap:6px;"><button id="btn-vault-lock" class="btn btn-sm" type="button">Закрити сейф</button><button id="btn-copy-notes" class="btn btn-sm" type="button">Копіювати</button></div>
             </div>
           </div>
         </div>
@@ -313,6 +445,66 @@
           </div>
           <div id="mil-out" class="result-box"></div>
         </div>
+        <div class="panel">
+          <h2 class="panel-title">Пряма геодезія (цілевказання за азимутом і дальністю)</h2>
+          <label class="field-label" for="dir-start">Твоя точка (MGRS або lat, lon)</label>
+          <input id="dir-start" type="text" value="50.4501, 30.5234">
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="dir-az">Азимут істинний (°)</label>
+              <input id="dir-az" type="number" value="45" step="0.5">
+            </div>
+            <div>
+              <label class="field-label" for="dir-dist">Дальність (метри)</label>
+              <input id="dir-dist" type="number" value="1200" step="10">
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <button id="btn-calc-dir" class="btn btn-primary btn-sm" type="button">Розрахувати точку цілі</button>
+          </div>
+          <div id="dir-out" class="result-box">Введи точку, азимут і дальність.</div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">Зворотна геодезія (відстань і азимут між А та Б)</h2>
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="inv-a">Точка А (MGRS або lat, lon)</label>
+              <input id="inv-a" type="text" value="50.4501, 30.5234">
+            </div>
+            <div>
+              <label class="field-label" for="inv-b">Точка Б (MGRS або lat, lon)</label>
+              <input id="inv-b" type="text" value="50.4601, 30.5434">
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <button id="btn-calc-inv" class="btn btn-primary btn-sm" type="button">Відстань та азимут</button>
+          </div>
+          <div id="inv-out" class="result-box">Введи дві точки для розрахунку.</div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">Спалах → Звук (Flash-to-Bang)</h2>
+          <label class="field-label" for="ftb-temp">Температура повітря (°C)</label>
+          <input id="ftb-temp" type="number" value="10" step="1" style="margin-bottom:10px;">
+          <button id="btn-ftb" class="ftb-btn" type="button">СТАРТ (СПАЛАХ)</button>
+          <div id="ftb-out" class="result-box">Натисни на спалах, потім вдруге на звук виходу/розриву.</div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">Калькулятор радіогоризонту (УКХ / БПЛА)</h2>
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="rh-h1">Висота антени 1 / землі (м)</label>
+              <input id="rh-h1" type="number" value="2" min="0" step="1">
+            </div>
+            <div>
+              <label class="field-label" for="rh-h2">Висота антени 2 / БПЛА (м)</label>
+              <input id="rh-h2" type="number" value="120" min="0" step="5">
+            </div>
+          </div>
+          <div id="rh-out" class="result-box"></div>
+        </div>
       </section>
 
       <!-- TAB: UAV / POWER MODULE -->
@@ -384,6 +576,7 @@
       <!-- TAB 4: BASE / SETTINGS -->
       <section id="tab-base" class="tab-panel">
         <div id="sw-status" class="status-banner">Перевірка статусу офлайн-кешу...</div>
+        <div id="backup-warn" class="status-banner" style="display:none;border-color:var(--accent);color:var(--accent);"></div>
 
         <div class="panel">
           <h2 class="panel-title">Самодіагностика офлайну</h2>
@@ -397,6 +590,14 @@
           <label class="check-item" style="padding:4px 0;">
             <input type="checkbox" id="toggle-uav-module">
             <span><strong>Модуль БПЛА і живлення</strong> — калькулятор Li-Ion/LiPo, сітка VTX 5.8 ГГц і журнал батарей</span>
+          </label>
+          <label class="check-item" style="padding:4px 0;">
+            <input type="checkbox" id="toggle-glove-mode">
+            <span><strong>Режим «В рукавицях»</strong> — збільшені кнопки й відступи для роботи однією рукою</span>
+          </label>
+          <label class="check-item" style="padding:4px 0;">
+            <input type="checkbox" id="toggle-vibrate">
+            <span><strong>Тихий вібросигнал</strong> — коротка вібрація на таймерах (без звуку)</span>
           </label>
         </div>
 
@@ -419,6 +620,8 @@
               <option value="Інженерна">Інженерна</option>
               <option value="РХБЗ">РХБЗ</option>
               <option value="Тактика">Тактика</option>
+              <option value="Живлення і зв'язок">Живлення і зв'язок</option>
+              <option value="Виживання">Виживання</option>
               <option value="Навігація">Навігація</option>
               <option value="Зв'язок">Зв'язок</option>
               <option value="Зброя">Зброя</option>
@@ -472,6 +675,14 @@
         <span>База</span>
       </button>
     </nav>
+  </div>
+    <div id="qr-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3 class="panel-title" id="qr-title" style="margin-bottom:10px;">Офлайн QR-передача</h3>
+      <div id="qr-svg-wrap"></div>
+      <p id="qr-caption" class="muted mono" style="margin:10px 0;word-break:break-word;font-size:11.5px;"></p>
+      <button id="qr-close" class="btn btn-primary btn-sm" type="button" style="width:100%;">Закрити</button>
+    </div>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   __SCRIPTS_BLOCK__

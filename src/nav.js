@@ -241,12 +241,79 @@ const NavMath = (() => {
     return ((deg % 360) + 360) % 360;
   }
 
+
+  // Direct geodesic problem (spherical Earth R=6371008.8m, accuracy <0.3% up to 50 km)
+  function directPoint(latDeg, lonDeg, bearingDeg, distMeters) {
+    const R = 6371008.8;
+    const phi1 = latDeg * DEG;
+    const lam1 = lonDeg * DEG;
+    const brng = normalizeAngle(bearingDeg) * DEG;
+    const dr = distMeters / R;
+
+    const sinP2 = Math.sin(phi1) * Math.cos(dr) + Math.cos(phi1) * Math.sin(dr) * Math.cos(brng);
+    const phi2 = Math.asin(Math.max(-1, Math.min(1, sinP2)));
+    const lam2 = lam1 + Math.atan2(
+      Math.sin(brng) * Math.sin(dr) * Math.cos(phi1),
+      Math.cos(dr) - Math.sin(phi1) * Math.sin(phi2)
+    );
+    return { lat: phi2 * RAD, lon: ((lam2 * RAD + 540) % 360) - 180 };
+  }
+
+  // Inverse geodesic problem (Haversine distance + initial true bearing)
+  function inversePoints(lat1, lon1, lat2, lon2) {
+    const R = 6371008.8;
+    const p1 = lat1 * DEG, p2 = lat2 * DEG;
+    const dp = (lat2 - lat1) * DEG;
+    const dl = (lon2 - lon1) * DEG;
+
+    const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+    const dist = 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+    const y = Math.sin(dl) * Math.cos(p2);
+    const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+    const bearing = normalizeAngle(Math.atan2(y, x) * RAD);
+    return { dist, bearing };
+  }
+
+  // Parse either MGRS string or "lat, lon"
+  function parseAnyCoord(str) {
+    const s = String(str || "").trim();
+    if (!s) throw new Error("Порожня координата");
+    if (/[A-Za-z]/.test(s)) return mgrsToWgs84(s);
+    const parts = s.split(/[\s,;]+/).map((v) => parseFloat(v));
+    if (parts.length < 2 || Number.isNaN(parts[0]) || Number.isNaN(parts[1])) {
+      throw new Error("Введи MGRS або 'широта, довгота'");
+    }
+    return { lat: parts[0], lon: parts[1] };
+  }
+
+  // Flash-to-Bang speed of sound with temperature correction (m/s)
+  function flashToBangMeters(seconds, tempC = 15) {
+    const speed = 331.3 + 0.606 * tempC;
+    return Math.round(seconds * speed);
+  }
+
+  // Radio (4/3 Earth) and optical line-of-sight horizon in km
+  function radioHorizonKm(h1Meters, h2Meters) {
+    const s1 = Math.sqrt(Math.max(0, h1Meters));
+    const s2 = Math.sqrt(Math.max(0, h2Meters));
+    return {
+      radioKm: 4.12 * (s1 + s2),
+      opticalKm: 3.57 * (s1 + s2)
+    };
+  }
+
   return {
     wgs84ToUtm,
     wgs84ToMgrs,
     mgrsToWgs84,
     wgs84ToUsk2000,
     usk2000ToWgs84,
-    normalizeAngle
+    normalizeAngle,
+    directPoint,
+    inversePoints,
+    parseAnyCoord,
+    flashToBangMeters,
+    radioHorizonKm
   };
 })();

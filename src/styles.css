@@ -755,3 +755,84 @@ label.field-label {
 
 .diag-ok { color: var(--ok); font-weight: 700; font-family: var(--font-mono); }
 .diag-fail { color: var(--danger); font-weight: 700; font-family: var(--font-mono); }
+
+/* v2.0 Glove mode, QR modal, Bookmarks, Flash-to-Bang, Vault */
+body.glove .btn {
+  min-height: 54px;
+  font-size: 16px;
+  padding: 0 18px;
+}
+body.glove .btn-sm {
+  min-height: 46px;
+  font-size: 15px;
+}
+body.glove .nav-btn {
+  min-height: 66px;
+  font-size: 12.5px;
+}
+
+.btn-star {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  min-height: 32px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.btn-star.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.ftb-btn {
+  width: 100%;
+  min-height: 92px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-radius: var(--radius);
+  border: 2px solid var(--accent);
+  background: var(--accent-dim);
+  color: var(--accent);
+  cursor: pointer;
+}
+.ftb-btn.running {
+  background: var(--danger-dim);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.78);
+  z-index: 60;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.modal-backdrop.open {
+  display: flex;
+}
+.modal-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  max-width: 340px;
+  width: 100%;
+  text-align: center;
+}
+
+.vault-locked {
+  border: 1px dashed var(--accent);
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  padding: 16px;
+  text-align: center;
+}

@@ -22,7 +22,7 @@ SRC_DIR = ROOT / "src"
 PWA_DIR = ROOT / "pwa"
 DIST_DIR = ROOT / "dist"
 
-JS_ORDER = ["diagrams.js", "nav.js", "exif.js", "crypto.js", "uav.js", "app.js"]
+JS_ORDER = ["diagrams.js", "nav.js", "exif.js", "crypto.js", "uav.js", "fieldops.js", "app.js"]
 
 
 def load_all_cards() -> list[dict]:
@@ -52,7 +52,7 @@ def compute_build_version(cards_json: str) -> str:
         PWA_DIR / "icon.svg",
     ]:
         h.update(p.read_bytes())
-    return "v0.4-" + h.hexdigest()[:8]
+    return "v1.0.0-" + h.hexdigest()[:8]
 
 
 def main() -> None:

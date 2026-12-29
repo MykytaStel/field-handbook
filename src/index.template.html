@@ -48,24 +48,162 @@
         <div id="kb-container"></div>
       </section>
 
-      <!-- TAB 2: OPSEC -->
+      <!-- TAB 2: FIELD OPS & OPSEC -->
       <section id="tab-opsec" class="tab-panel">
-        <div class="panel">
-          <h2 class="panel-title">Очищення метаданих фото (локально)</h2>
-          <p class="muted" style="margin-top:0;">
-            Файли не передаються в мережу. Зображення перекодовуються через локальний Canvas із повним видаленням EXIF, GPS, моделі камери, XMP та з нейтральною назвою.
-          </p>
-          <div id="exif-drop" class="dropzone">
-            <strong>Вибери одне або кілька фото (JPG / PNG / WebP)</strong>
-            <div class="muted" style="margin-top:4px;">Натисни тут або перетягни файли</div>
-            <input id="exif-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+        <div class="chips" style="padding-top:0;">
+          <button class="chip active" type="button" data-subtab="exif">EXIF / OPSEC</button>
+          <button class="chip" type="button" data-subtab="tq">Таймер турнікета</button>
+          <button class="chip" type="button" data-subtab="reports">9-Line / SALUTE</button>
+          <button class="chip" type="button" data-subtab="notes">Блокнот</button>
+        </div>
+
+        <!-- SUB 1: EXIF -->
+        <div id="sub-exif" class="sub-panel">
+          <div class="panel">
+            <h2 class="panel-title">Очищення метаданих фото (локально)</h2>
+            <p class="muted" style="margin-top:0;">
+              Файли не передаються в мережу. Зображення перекодовуються через локальний Canvas із повним видаленням EXIF, GPS, моделі камери, XMP та з нейтральною назвою.
+            </p>
+            <div id="exif-drop" class="dropzone">
+              <strong>Вибери одне або кілька фото (JPG / PNG / WebP)</strong>
+              <div class="muted" style="margin-top:4px;">Натисни тут або перетягни файли</div>
+              <input id="exif-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+            </div>
+            <label class="field-label" for="exif-quality">Якість JPEG: <span id="exif-quality-val" class="mono">90%</span></label>
+            <input id="exif-quality" type="range" min="0.6" max="0.98" step="0.02" value="0.9" style="width:100%;accent-color:var(--accent);">
+            <div class="row" style="margin-top:10px;">
+              <button id="exif-dl-all" class="btn btn-primary btn-sm" type="button" style="display:none;">Зберегти всі очищені</button>
+            </div>
+            <div id="exif-results"></div>
           </div>
-          <label class="field-label" for="exif-quality">Якість JPEG: <span id="exif-quality-val" class="mono">90%</span></label>
-          <input id="exif-quality" type="range" min="0.6" max="0.98" step="0.02" value="0.9" style="width:100%;accent-color:var(--accent);">
-          <div class="row" style="margin-top:10px;">
-            <button id="exif-dl-all" class="btn btn-primary btn-sm" type="button" style="display:none;">Зберегти всі очищені</button>
+        </div>
+
+        <!-- SUB 2: TOURNIQUET TIMERS -->
+        <div id="sub-tq" class="sub-panel" style="display:none;">
+          <div class="panel">
+            <h2 class="panel-title">Таймер турнікетів (TCCC)</h2>
+            <p class="muted" style="margin-top:0;">Фіксує точний 24-год час накладання локально. Підсвічує поріг 120 хв (2 год) для переоцінки/конверсії медиком.</p>
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="tq-label">Позивний / мітка</label>
+                <input id="tq-label" type="text" placeholder="Поранений #1">
+              </div>
+              <div>
+                <label class="field-label" for="tq-limb">Кінцівка</label>
+                <select id="tq-limb">
+                  <option value="Ліва рука">Ліва рука</option>
+                  <option value="Права рука">Права рука</option>
+                  <option value="Ліва нога">Ліва нога</option>
+                  <option value="Права нога">Права нога</option>
+                </select>
+              </div>
+            </div>
+            <div class="row" style="margin-top:10px;">
+              <button id="btn-add-tq" class="btn btn-primary btn-sm" type="button">+ Зафіксувати час зараз</button>
+              <button id="btn-clear-tq" class="btn btn-sm" type="button">Очистити список</button>
+            </div>
+            <div id="tq-list" style="margin-top:10px;"></div>
           </div>
-          <div id="exif-results"></div>
+        </div>
+
+        <!-- SUB 3: 9-LINE & SALUTE -->
+        <div id="sub-reports" class="sub-panel" style="display:none;">
+          <div class="panel">
+            <h2 class="panel-title">Конструктор 9-Line MEDEVAC</h2>
+            <div class="row" style="margin-bottom:8px;">
+              <button id="btn-pull-mgrs" class="btn btn-xs" type="button">Підтягнути MGRS із Навігації</button>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="r9-mgrs">1. Локація (MGRS)</label>
+                <input id="r9-mgrs" type="text" placeholder="36U UA 2418 9160">
+              </div>
+              <div>
+                <label class="field-label" for="r9-freq">2. Частота / Позивний</label>
+                <input id="r9-freq" type="text" placeholder="Канал / Позивний">
+              </div>
+              <div>
+                <label class="field-label" for="r9-prio">3. Пріоритет</label>
+                <select id="r9-prio">
+                  <option value="A (Терміновий)">A — Терміновий</option>
+                  <option value="B (Терм. хірургічний)">B — Хірургічний</option>
+                  <option value="C (Пріоритетний)">C — Пріоритетний</option>
+                  <option value="D (Плановий)">D — Плановий</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="r9-litter">5. Лежачі / Ходячі</label>
+                <input id="r9-litter" type="text" value="1L (лежачий)">
+              </div>
+              <div>
+                <label class="field-label" for="r9-sec">6. Безпека точки</label>
+                <select id="r9-sec">
+                  <option value="N (Ворога немає)">N — Ворога немає</option>
+                  <option value="P (Можливий ворог)" selected>P — Можливий ворог</option>
+                  <option value="E (Ворог у районі)">E — Ворог у районі</option>
+                  <option value="X (Потрібен супровід)">X — Потрібен супровід</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="r9-mark">7. Маркування</label>
+                <select id="r9-mark">
+                  <option value="C (Дим)">C — Дим</option>
+                  <option value="A (Панелі)">A — Панелі</option>
+                  <option value="B (Піротехніка)">B — Піротехніка</option>
+                  <option value="D (Відсутнє)">D — Відсутнє</option>
+                </select>
+              </div>
+            </div>
+            <label class="field-label" for="r9-mist">MIST (травма / турнікет + час / AVPU)</label>
+            <input id="r9-mist" type="text" placeholder="Уламкове, ліва нога, TQ 14:20, свідомість A">
+            <div class="result-box">
+              <pre id="r9-out" class="report-pre"></pre>
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <button id="btn-copy-r9" class="btn btn-primary btn-sm" type="button">Копіювати 9-Line</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2 class="panel-title">Конструктор SALUTE</h2>
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="sal-s">S — Кількість</label>
+                <input id="sal-s" type="text" placeholder="3 піхотинці / 1 авто">
+              </div>
+              <div>
+                <label class="field-label" for="sal-a">A — Дії</label>
+                <input id="sal-a" type="text" placeholder="Рух на схід / окопуються">
+              </div>
+              <div>
+                <label class="field-label" for="sal-l">L — Місце</label>
+                <input id="sal-l" type="text" placeholder="MGRS або орієнтир">
+              </div>
+              <div>
+                <label class="field-label" for="sal-e">E — Техніка / зброя</label>
+                <input id="sal-e" type="text" placeholder="Стрілецька, ПТРК, БПЛА">
+              </div>
+            </div>
+            <div class="result-box">
+              <pre id="sal-out" class="report-pre"></pre>
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <button id="btn-copy-sal" class="btn btn-sm" type="button">Копіювати SALUTE</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB 4: SCRATCHPAD -->
+        <div id="sub-notes" class="sub-panel" style="display:none;">
+          <div class="panel">
+            <h2 class="panel-title">Локальний польовий блокнот</h2>
+            <p class="muted" style="margin-top:0;">Автоматично зберігається на пристрої й потрапляє в шифрований AES-256-GCM бекап. Видаляється кнопкою «Стерти всі локальні дані».</p>
+            <textarea id="field-notes" style="min-height:220px;font-family:var(--font-mono);font-size:14px;" placeholder="Швидкі нотатки, орієнтири, списки спорядження..."></textarea>
+            <div class="row" style="margin-top:8px;justify-content:space-between;">
+              <span id="notes-status" class="muted mono">Збережено локально</span>
+              <button id="btn-copy-notes" class="btn btn-sm" type="button">Копіювати</button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -248,6 +386,13 @@
         <div id="sw-status" class="status-banner">Перевірка статусу офлайн-кешу...</div>
 
         <div class="panel">
+          <h2 class="panel-title">Самодіагностика офлайну</h2>
+          <p class="muted" style="margin-top:0;">Перевір перед виїздом в авіарежимі, що кеш, сховище, EXIF, геодезія та шифрування працюють без збоїв.</p>
+          <button id="btn-run-diag" class="btn btn-primary btn-sm" type="button">Запустити тест готовності</button>
+          <div id="diag-results" style="margin-top:10px;"></div>
+        </div>
+
+        <div class="panel">
           <h2 class="panel-title">Спецмодулі</h2>
           <label class="check-item" style="padding:4px 0;">
             <input type="checkbox" id="toggle-uav-module">
@@ -311,8 +456,8 @@
         <span>Довідник</span>
       </button>
       <button class="nav-btn" data-tab="opsec" type="button">
-        <span class="nav-ico">[×]</span>
-        <span>OPSEC</span>
+        <span class="nav-ico">[+]</span>
+        <span>Поле</span>
       </button>
       <button class="nav-btn" data-tab="nav" type="button">
         <span class="nav-ico">[⌖]</span>

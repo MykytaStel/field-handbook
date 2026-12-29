@@ -701,3 +701,57 @@ label.field-label {
 .bat-row:last-child {
   border-bottom: none;
 }
+
+/* v1.0 Field Ops & Diagnostics */
+.tq-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  margin-top: 8px;
+}
+
+.tq-card.alert {
+  border-color: var(--danger);
+  background: var(--danger-dim);
+}
+
+.tq-time {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.tq-card.alert .tq-time {
+  color: var(--danger);
+}
+
+.report-pre {
+  white-space: pre-wrap;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.diag-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.diag-row:last-child {
+  border-bottom: none;
+}
+
+.diag-ok { color: var(--ok); font-weight: 700; font-family: var(--font-mono); }
+.diag-fail { color: var(--danger); font-weight: 700; font-family: var(--font-mono); }

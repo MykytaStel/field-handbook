@@ -57,7 +57,9 @@ def test_build_and_sw() -> None:
     m = re.search(r"const PRECACHE_URLS = (\[.*?\]);", sw_text)
     assert m, "PRECACHE_URLS not found in dist/sw.js"
     urls = json.loads(m.group(1))
-    assert len(urls) >= 9, f"Suspiciously short precache list: {urls}"
+    assert len(urls) >= 12, f"Suspiciously short precache list: {urls}"
+    manifest = json.loads((DIST_DIR / 'manifest.json').read_text(encoding='utf-8'))
+    assert manifest.get('display') == 'standalone' and manifest.get('start_url') == './', 'Invalid manifest.json'
 
     for u in urls:
         if u == "./":
@@ -91,7 +93,21 @@ def test_opsec_no_external_calls() -> None:
         )
 
 
+
+def test_js_sanity() -> None:
+    for path in sorted(SRC_DIR.glob("*.js")):
+        text = path.read_text(encoding="utf-8")
+        assert ".join(\x22\n\x22)" not in text, f"Broken literal newline inside .join() in {path.name}"
+        assert ".split(\x22\n\x22)" not in text, f"Broken literal newline inside .split() in {path.name}"
+        # Basic check: no empty unclosed string literal at end of line like `.join("`
+        for lineno, line in enumerate(text.splitlines(), 1):
+            stripped = line.rstrip()
+            if stripped.endswith('.join("') or stripped.endswith('.split("'):
+                raise AssertionError(f"Broken string literal in {path.name}:{lineno}")
+
+
 def main() -> None:
+    test_js_sanity()
     card_count = test_content_and_diagrams()
     test_build_and_sw()
     test_opsec_no_external_calls()

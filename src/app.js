@@ -35,12 +35,14 @@
           customCards: Array.isArray(parsed.customCards) ? parsed.customCards : [],
           checklist: parsed.checklist && typeof parsed.checklist === "object" ? parsed.checklist : {},
           batteries: Array.isArray(parsed.batteries) ? parsed.batteries : [],
+          tqTimers: Array.isArray(parsed.tqTimers) ? parsed.tqTimers : [],
+          notes: typeof parsed.notes === "string" ? parsed.notes : "",
           uavEnabled: parsed.uavEnabled !== undefined ? Boolean(parsed.uavEnabled) : true,
           night: Boolean(parsed.night)
         };
       }
     } catch (_) {}
-    return { mastered: [], customCards: [], checklist: {}, batteries: [], uavEnabled: true, night: false };
+    return { mastered: [], customCards: [], checklist: {}, batteries: [], tqTimers: [], notes: "", uavEnabled: true, night: false };
   }
 
   function saveState() {
@@ -759,6 +761,158 @@
     renderBatteries();
   }
 
+  /* ---------- Field Ops (Subtabs, TQ Timers, 9-Line/SALUTE, Notes, Diagnostics) ---------- */
+  function renderTqTimers() {
+    const wrap = document.getElementById("tq-list");
+    if (!wrap || typeof FieldOps === "undefined") return;
+    if (!state.tqTimers.length) {
+      wrap.innerHTML = `<p class="muted" style="margin:4px 0;">Активних турнікетів немає.</p>`;
+      return;
+    }
+    wrap.innerHTML = state.tqTimers.map((t) => {
+      const mins = Math.floor((Date.now() - t.ts) / 60000);
+      const isAlert = mins >= 120;
+      return `
+        <div class="tq-card ${isAlert ? "alert" : ""}">
+          <div>
+            <strong>${escapeHtml(t.label)} • ${escapeHtml(t.limb)}</strong>
+            <div class="muted mono">Накладено: ${FieldOps.fmt24(t.ts)} ${isAlert ? "• >2 ГОД (ПЕРЕОЦІНКА!)" : ""}</div>
+          </div>
+          <div class="row" style="gap:8px;">
+            <span class="tq-time" data-tq-ts="${t.ts}">${FieldOps.fmtElapsed(t.ts)}</span>
+            <button class="btn btn-xs btn-danger" type="button" data-tq-del="${t.id}">×</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    wrap.querySelectorAll("[data-tq-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.tqTimers = state.tqTimers.filter((x) => x.id !== btn.dataset.tqDel);
+        saveState();
+        renderTqTimers();
+      });
+    });
+  }
+
+  function setupFieldOps() {
+    if (typeof FieldOps === "undefined") return;
+
+    // Sub-tabs inside Field/OPSEC tab
+    document.querySelectorAll("[data-subtab]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const target = chip.dataset.subtab;
+        document.querySelectorAll("[data-subtab]").forEach((c) => c.classList.toggle("active", c === chip));
+        document.querySelectorAll(".sub-panel").forEach((p) => {
+          p.style.display = p.id === `sub-${target}` ? "block" : "none";
+        });
+      });
+    });
+
+    // Tourniquet Timers
+    document.getElementById("btn-add-tq").addEventListener("click", () => {
+      const label = document.getElementById("tq-label").value.trim() || `Поранений #${state.tqTimers.length + 1}`;
+      const limb = document.getElementById("tq-limb").value;
+      state.tqTimers.unshift({ id: "tq-" + Date.now(), label, limb, ts: Date.now() });
+      saveState();
+      renderTqTimers();
+      showToast(`Час TQ зафіксовано: ${FieldOps.fmt24(Date.now())}`);
+    });
+
+    document.getElementById("btn-clear-tq").addEventListener("click", () => {
+      if (!state.tqTimers.length) return;
+      if (!confirm("Очистити всі записи таймера турнікетів?")) return;
+      state.tqTimers = [];
+      saveState();
+      renderTqTimers();
+    });
+
+    renderTqTimers();
+    setInterval(() => {
+      document.querySelectorAll("[data-tq-ts]").forEach((el) => {
+        el.textContent = FieldOps.fmtElapsed(Number(el.dataset.tqTs));
+      });
+    }, 1000);
+
+    // 9-Line MEDEVAC Builder
+    const r9Ids = ["r9-mgrs", "r9-freq", "r9-prio", "r9-litter", "r9-sec", "r9-mark", "r9-mist"];
+    const r9Out = document.getElementById("r9-out");
+    function updateR9() {
+      r9Out.textContent = FieldOps.build9Line({
+        mgrs: document.getElementById("r9-mgrs").value.trim(),
+        freq: document.getElementById("r9-freq").value.trim(),
+        prio: document.getElementById("r9-prio").value,
+        litter: document.getElementById("r9-litter").value.trim(),
+        sec: document.getElementById("r9-sec").value,
+        mark: document.getElementById("r9-mark").value,
+        mist: document.getElementById("r9-mist").value.trim()
+      });
+    }
+    r9Ids.forEach((id) => document.getElementById(id).addEventListener("input", updateR9));
+    document.getElementById("btn-pull-mgrs").addEventListener("click", () => {
+      const m = document.getElementById("nav-mgrs").value.trim();
+      if (!m) { showToast("Спочатку розрахуй MGRS у Навігації"); return; }
+      document.getElementById("r9-mgrs").value = m;
+      document.getElementById("sal-l").value = m;
+      updateR9();
+      updateSalute();
+      showToast("MGRS підтягнуто");
+    });
+    document.getElementById("btn-copy-r9").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(r9Out.textContent); showToast("9-Line скопійовано"); }
+      catch (_) { showToast("Виділи текст вручну"); }
+    });
+    updateR9();
+
+    // SALUTE Builder
+    const salIds = ["sal-s", "sal-a", "sal-l", "sal-e"];
+    const salOut = document.getElementById("sal-out");
+    function updateSalute() {
+      salOut.textContent = FieldOps.buildSalute({
+        size: document.getElementById("sal-s").value.trim(),
+        activity: document.getElementById("sal-a").value.trim(),
+        location: document.getElementById("sal-l").value.trim(),
+        equip: document.getElementById("sal-e").value.trim()
+      });
+    }
+    salIds.forEach((id) => document.getElementById(id).addEventListener("input", updateSalute));
+    document.getElementById("btn-copy-sal").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(salOut.textContent); showToast("SALUTE скопійовано"); }
+      catch (_) { showToast("Виділи текст вручну"); }
+    });
+    updateSalute();
+
+    // Scratchpad
+    const notesEl = document.getElementById("field-notes");
+    const notesSt = document.getElementById("notes-status");
+    notesEl.value = state.notes || "";
+    notesEl.addEventListener("input", () => {
+      state.notes = notesEl.value;
+      saveState();
+      notesSt.textContent = `Збережено о ${FieldOps.fmt24(Date.now())}`;
+    });
+    document.getElementById("btn-copy-notes").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(notesEl.value); showToast("Нотатки скопійовано"); }
+      catch (_) { showToast("Виділи текст вручну"); }
+    });
+
+    // Offline Self-Test
+    document.getElementById("btn-run-diag").addEventListener("click", async () => {
+      const box = document.getElementById("diag-results");
+      box.innerHTML = `<p class="muted">Перевірка модулів...</p>`;
+      const rows = await FieldOps.runOfflineDiagnostics();
+      box.innerHTML = rows.map((r) => `
+        <div class="diag-row">
+          <div>
+            <strong>${escapeHtml(r.name)}</strong>
+            <div class="muted mono">${escapeHtml(r.detail)}</div>
+          </div>
+          <span class="${r.ok ? "diag-ok" : "diag-fail"}">${r.ok ? "OK" : "FAIL"}</span>
+        </div>
+      `).join("");
+    });
+  }
+
   function setupBaseTools() {
     // Add custom card
     document.getElementById("custom-card-form").addEventListener("submit", (e) => {
@@ -829,6 +983,8 @@
           customCards: Array.isArray(data.state.customCards) ? data.state.customCards : [],
           checklist: data.state.checklist || {},
           batteries: Array.isArray(data.state.batteries) ? data.state.batteries : [],
+          tqTimers: Array.isArray(data.state.tqTimers) ? data.state.tqTimers : [],
+          notes: typeof data.state.notes === "string" ? data.state.notes : "",
           uavEnabled: data.state.uavEnabled !== undefined ? Boolean(data.state.uavEnabled) : true,
           night: Boolean(data.state.night)
         };
@@ -838,6 +994,8 @@
         renderChecklist();
         applyUavVisibility();
         renderBatteries();
+        renderTqTimers();
+        document.getElementById("field-notes").value = state.notes || "";
         showToast("Базу відновлено з бекапу");
       } catch (err) {
         showToast("Помилка імпорту або невірний пароль");
@@ -850,12 +1008,14 @@
     document.getElementById("btn-wipe").addEventListener("click", () => {
       if (!confirm("Очистити всі локальні картки, прогрес і чеклист на цьому пристрої?")) return;
       localStorage.removeItem(STORAGE_KEY);
-      state = { mastered: [], customCards: [], checklist: {}, batteries: [], uavEnabled: true, night: false };
+      state = { mastered: [], customCards: [], checklist: {}, batteries: [], tqTimers: [], notes: "", uavEnabled: true, night: false };
       applyNightMode();
       renderHandbook();
       renderChecklist();
       applyUavVisibility();
       renderBatteries();
+      renderTqTimers();
+      document.getElementById("field-notes").value = "";
       showToast("Локальні дані стерто");
     });
   }
@@ -990,6 +1150,7 @@
     setupOpsec();
     setupNavigation();
     setupUav();
+    setupFieldOps();
     setupBaseTools();
     initServiceWorker();
   }

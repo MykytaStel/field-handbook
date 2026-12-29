@@ -27,10 +27,13 @@
     <main>
       <!-- TAB 1: HANDBOOK -->
       <section id="tab-handbook" class="tab-panel active">
-        <input id="kb-search" type="text" placeholder="Пошук: MARCH, турнікет, MGRS, затримка, ICAO...">
+        <input id="kb-search" type="text" placeholder="Пошук: MARCH, міни, окоп, MGRS, SALUTE, затримка...">
         <div id="cat-chips" class="chips"></div>
         <div class="row" style="justify-content:space-between;margin-bottom:10px;">
-          <button id="btn-view-mode" class="btn btn-sm" type="button">Режим: Картки</button>
+          <div class="row" style="gap:6px;">
+            <button id="btn-view-mode" class="btn btn-sm" type="button">Режим: Картки</button>
+            <button id="btn-blitz" class="btn btn-sm" type="button">Бліц-тест (5)</button>
+          </div>
           <button id="btn-unmastered" class="btn btn-sm" type="button">Тільки невивчені</button>
         </div>
         <div class="progress-wrap">
@@ -163,6 +166,13 @@
             <option value="6000">6000 (пострадянська оптика)</option>
             <option value="6400">6400 (NATO / mil)</option>
           </select>
+          <div class="preset-row" id="mil-presets">
+            <button class="btn btn-xs" type="button" data-h="1.7">Людина 1.7 м</button>
+            <button class="btn btn-xs" type="button" data-h="0.5">Плечі 0.5 м</button>
+            <button class="btn btn-xs" type="button" data-h="2.0">Авто 2.0 м</button>
+            <button class="btn btn-xs" type="button" data-h="2.4">БТР/БМП 2.4 м</button>
+            <button class="btn btn-xs" type="button" data-h="3.0">Поверх 3.0 м</button>
+          </div>
           <div id="mil-out" class="result-box"></div>
         </div>
       </section>
@@ -185,8 +195,10 @@
             <label class="field-label" for="cc-cat">Категорія</label>
             <select id="cc-cat">
               <option value="Такмед">Такмед</option>
-              <option value="Зв'язок">Зв'язок</option>
+              <option value="Мінна безпека">Мінна безпека</option>
+              <option value="Інженерна">Інженерна</option>
               <option value="Навігація">Навігація</option>
+              <option value="Зв'язок">Зв'язок</option>
               <option value="Зброя">Зброя</option>
               <option value="OPSEC">OPSEC</option>
               <option value="Служба">Служба</option>

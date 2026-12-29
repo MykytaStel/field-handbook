@@ -20,7 +20,8 @@
     viewMode: "list", // list | cards
     cardIndex: 0,
     quizRevealed: false,
-    cleanedBatch: []
+    cleanedBatch: [],
+    blitz: null
   };
 
   function loadState() {
@@ -150,6 +151,7 @@
           </div>
         </div>
         ${card.summary ? `<p class="kb-summary">${escapeHtml(card.summary)}</p>` : ""}
+        ${card.diagram && typeof FieldDiagrams !== "undefined" ? `<div class="diagram-wrap">${FieldDiagrams.get(card.diagram)}</div>` : ""}
         <ul class="kb-steps">${stepsHtml}</ul>
         ${quizHtml}
         <div class="row" style="margin-top:10px;justify-content:space-between;">
@@ -168,6 +170,11 @@
 
     const list = filteredCards();
     const container = document.getElementById("kb-container");
+
+    if (ui.blitz) {
+      renderBlitz(container);
+      return;
+    }
 
     if (!list.length) {
       container.innerHTML = `<div class="panel muted">Нічого не знайдено за цим фільтром.</div>`;
@@ -239,6 +246,112 @@
     ui.quizRevealed = false;
     renderHandbook();
   }
+
+  /* ---------- Blitz 5-Question Drill ---------- */
+  function startBlitz() {
+    const pool = allCards().filter((c) => c.quiz_q && c.quiz_a);
+    const unmastered = pool.filter((c) => !state.mastered.includes(c.id));
+    const mastered = pool.filter((c) => state.mastered.includes(c.id));
+    const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
+    const picked = [...shuffle(unmastered), ...shuffle(mastered)].slice(0, 5);
+    if (!picked.length) {
+      showToast("Немає карток із питаннями");
+      return;
+    }
+    ui.blitz = { cards: picked, index: 0, score: 0, revealed: false, finished: false };
+    document.getElementById("btn-blitz").classList.add("btn-primary");
+    renderHandbook();
+  }
+
+  function stopBlitz() {
+    ui.blitz = null;
+    document.getElementById("btn-blitz").classList.remove("btn-primary");
+    renderHandbook();
+  }
+
+  function renderBlitz(container) {
+    const b = ui.blitz;
+    if (b.finished) {
+      container.innerHTML = `
+        <div class="blitz-box">
+          <div class="blitz-head"><span>БЛІЦ-ТЕСТ ЗАВЕРШЕНО</span><span>${b.score} / ${b.cards.length}</span></div>
+          <h3 class="kb-title">Результат: ${b.score} із ${b.cards.length}</h3>
+          <p class="muted">Картки з правильними відповідями позначено як засвоєні.</p>
+          <div class="row" style="margin-top:12px;">
+            <button class="btn btn-primary btn-sm" id="blitz-retry" type="button">Нові 5 питань</button>
+            <button class="btn btn-sm" id="blitz-exit" type="button">Повернутись до довідника</button>
+          </div>
+        </div>
+      `;
+      document.getElementById("blitz-retry").addEventListener("click", startBlitz);
+      document.getElementById("blitz-exit").addEventListener("click", stopBlitz);
+      return;
+    }
+
+    const card = b.cards[b.index];
+    container.innerHTML = `
+      <div class="blitz-box">
+        <div class="blitz-head">
+          <span>БЛІЦ-ТЕСТ • ${escapeHtml(card.category)}</span>
+          <span>Питання ${b.index + 1} / ${b.cards.length}</span>
+        </div>
+        <h3 class="kb-title">${escapeHtml(card.title)}</h3>
+        <div class="quiz-box">
+          <p class="quiz-q">${escapeHtml(card.quiz_q)}</p>
+          ${b.revealed ? `<p class="quiz-a">${escapeHtml(card.quiz_a)}</p>` : ""}
+        </div>
+        <div class="row" style="justify-content:space-between;margin-top:12px;">
+          ${
+            !b.revealed
+              ? `<button class="btn btn-primary btn-sm" id="blitz-reveal" type="button">Показати відповідь</button>`
+              : `<div class="row" style="gap:8px;">
+                   <button class="btn btn-ok btn-sm" id="blitz-yes" type="button">✓ Знав</button>
+                   <button class="btn btn-danger btn-sm" id="blitz-no" type="button">↺ Повторити</button>
+                 </div>`
+          }
+          <button class="btn btn-sm" id="blitz-exit" type="button">Вийти</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("blitz-exit").addEventListener("click", stopBlitz);
+    const revBtn = document.getElementById("blitz-reveal");
+    if (revBtn) {
+      revBtn.addEventListener("click", () => {
+        b.revealed = true;
+        renderHandbook();
+      });
+    }
+    const yesBtn = document.getElementById("blitz-yes");
+    const noBtn = document.getElementById("blitz-no");
+    if (yesBtn && noBtn) {
+      yesBtn.addEventListener("click", () => {
+        b.score += 1;
+        if (!state.mastered.includes(card.id)) {
+          state.mastered.push(card.id);
+          saveState();
+        }
+        advanceBlitz();
+      });
+      noBtn.addEventListener("click", () => {
+        state.mastered = state.mastered.filter((x) => x !== card.id);
+        saveState();
+        advanceBlitz();
+      });
+    }
+  }
+
+  function advanceBlitz() {
+    const b = ui.blitz;
+    if (b.index + 1 >= b.cards.length) {
+      b.finished = true;
+    } else {
+      b.index += 1;
+      b.revealed = false;
+    }
+    renderHandbook();
+  }
+
 
   /* ---------- OPSEC Batch Cleaner ---------- */
   function setupOpsec() {
@@ -349,12 +462,25 @@
       uskXEl.value = Math.round(usk.x);
       uskYEl.value = Math.round(usk.y);
 
+      const wgsStr = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+      const utmStr = `${m.utm.zone}${m.utm.band} E ${Math.round(m.utm.easting)} N ${Math.round(m.utm.northing)}`;
+      const uskStr = `X ${Math.round(usk.x)} Y ${Math.round(usk.y)}`;
       outEl.innerHTML = `
-        <div class="result-line"><span>WGS-84</span><strong>${lat.toFixed(6)}, ${lon.toFixed(6)}</strong></div>
-        <div class="result-line"><span>MGRS (1м)</span><strong>${m.mgrs}</strong></div>
-        <div class="result-line"><span>UTM</span><span>${m.utm.zone}${m.utm.band} E ${Math.round(m.utm.easting)} N ${Math.round(m.utm.northing)}</span></div>
-        <div class="result-line"><span>УСК-2000 (Зона ${usk.zone})</span><strong>X ${Math.round(usk.x)} / Y ${Math.round(usk.y)}</strong></div>
+        <div class="result-line"><span>WGS-84</span><strong>${wgsStr}</strong><button class="btn btn-xs" type="button" data-copy="${escapeHtml(wgsStr)}">Коп.</button></div>
+        <div class="result-line"><span>MGRS (1м)</span><strong>${m.mgrs}</strong><button class="btn btn-xs" type="button" data-copy="${escapeHtml(m.mgrs)}">Коп.</button></div>
+        <div class="result-line"><span>UTM</span><span>${utmStr}</span><button class="btn btn-xs" type="button" data-copy="${escapeHtml(utmStr)}">Коп.</button></div>
+        <div class="result-line"><span>УСК-2000 (Зона ${usk.zone})</span><strong>${uskStr}</strong><button class="btn btn-xs" type="button" data-copy="${escapeHtml(uskStr)}">Коп.</button></div>
       `;
+      outEl.querySelectorAll("[data-copy]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(btn.dataset.copy);
+            showToast("Скопійовано");
+          } catch (_) {
+            showToast(btn.dataset.copy);
+          }
+        });
+      });
     }
 
     document.getElementById("btn-from-wgs").addEventListener("click", () => {
@@ -450,6 +576,12 @@
     }
 
     [milSize, milAngle, milScale].forEach((el) => el.addEventListener("input", updateMil));
+    document.querySelectorAll("#mil-presets [data-h]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        milSize.value = btn.dataset.h;
+        updateMil();
+      });
+    });
     updateMil();
   }
 
@@ -667,6 +799,11 @@
       ui.quizRevealed = false;
       e.target.textContent = ui.viewMode === "list" ? "Режим: Картки" : "Режим: Список";
       renderHandbook();
+    });
+
+    document.getElementById("btn-blitz").addEventListener("click", () => {
+      if (ui.blitz) stopBlitz();
+      else startBlitz();
     });
 
     document.getElementById("btn-unmastered").addEventListener("click", (e) => {

@@ -71,7 +71,7 @@
               <div class="muted" style="margin-top:4px;">Натисни тут або перетягни файли</div>
               <input id="exif-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
             </div>
-            <label class="field-label" for="exif-quality">Якість JPEG: <span id="exif-quality-val" class="mono">90%</span></label>
+            <label class="field-label" for="exif-prefix">Префікс нейтральної назви (без дати/пристрою)</label><input id="exif-prefix" type="text" placeholder="opsec_photo"><label class="field-label" for="exif-quality">Якість JPEG: <span id="exif-quality-val" class="mono">90%</span></label>
             <input id="exif-quality" type="range" min="0.6" max="0.98" step="0.02" value="0.9" style="width:100%;accent-color:var(--accent);">
             <div class="row" style="margin-top:10px;">
               <button id="exif-dl-all" class="btn btn-primary btn-sm" type="button" style="display:none;">Зберегти всі очищені</button>
@@ -261,6 +261,17 @@
 
           <div id="squad-content">
             <div class="panel">
+              <h2 class="panel-title">Швидкий брифінг і OPSEC-перевірка</h2>
+              <div class="row">
+                <button id="btn-gen-brief" class="btn btn-primary btn-sm" type="button">Зібрати брифінг</button>
+                <button id="btn-copy-brief" class="btn btn-sm" type="button">Копіювати</button>
+                <button id="btn-qr-brief" class="btn btn-sm" type="button">QR</button>
+              </div>
+              <div id="brief-out" class="brief-box" style="display:none;"><pre id="brief-pre" class="report-pre"></pre></div>
+              <div id="opsec-audit-list" style="margin-top:10px;"></div>
+            </div>
+
+            <div class="panel">
               <h2 class="panel-title">Генератор графіка чергувань</h2>
               <label class="field-label" for="sh-posts">Кількість постів (1–4)</label><select id="sh-posts"><option value="1">1 пост</option><option value="2">2 пости</option><option value="3">3 пости</option></select><label class="field-label" for="sh-excl">Виключити (на виїзді / відпочинок)</label><input id="sh-excl" type="text" placeholder="Ворон"><label class="field-label" for="sh-members">Позивні через кому</label>
               <input id="sh-members" type="text" placeholder="Сокіл, Граніт, Кедр, Ворон">
@@ -308,6 +319,12 @@
                 <input id="gear-who" type="text" placeholder="У кого" style="width:120px;" required>
                 <button class="btn btn-primary btn-sm" type="submit">+</button>
               </form>
+              <div class="chips" id="gear-filters" style="padding:4px 0 6px;">
+                <button class="chip active" type="button" data-gfilter="all">Усе</button>
+                <button class="chip" type="button" data-gfilter="active">На руках</button>
+                <button class="chip" type="button" data-gfilter="returned">Повернуто</button>
+                <button class="chip" type="button" data-gfilter="defect">Дефект</button>
+              </div>
               <div id="gear-list"></div>
             </div>
 
@@ -668,6 +685,19 @@
           </label>
         </div>
 
+
+        <div class="panel">
+          <h2 class="panel-title">Чеклист перед виходом</h2>
+          <div class="row" style="margin-bottom:8px;">
+            <select id="exit-profile" style="max-width:240px;">
+              <option value="bzvp">БЗВП / Полігон</option>
+              <option value="shift">Заступання на пост / Чергування</option>
+              <option value="uav">Виїзд екіпажу БПЛА</option>
+            </select>
+            <button id="btn-reset-exit" class="btn btn-sm" type="button">Скинути галочки</button>
+          </div>
+          <div id="exit-checklist-wrap"></div>
+        </div>
 
         <div class="panel">
           <h2 class="panel-title">Чеклист підготовки пристрою</h2>

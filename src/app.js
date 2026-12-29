@@ -1177,6 +1177,7 @@
       saveState();
       e.target.reset();
       renderRosterAndGear();
+      renderOpsecAudit();
       showToast("Додано у відділення");
     });
     document.getElementById("gear-form").addEventListener("submit", (e) => {
@@ -1189,7 +1190,7 @@
       });
       saveState();
       e.target.reset();
-      renderRosterAndGear();
+      renderFilteredGear();
     });
 
     // Handover persistence
@@ -1483,6 +1484,141 @@
     renderSettingsAndStats();
   }
 
+
+  let gearFilter = "all";
+
+  function renderExitChecklist() {
+    const wrap = document.getElementById("exit-checklist-wrap");
+    const sel = document.getElementById("exit-profile");
+    if (!wrap || !sel || typeof FieldReady === "undefined") return;
+    const profKey = sel.value || state.exitProfile || "bzvp";
+    state.exitProfile = profKey;
+    const prof = FieldReady.DEFAULT_PROFILES[profKey] || FieldReady.DEFAULT_PROFILES.bzvp;
+    const map = state.exitChecks?.[profKey] || {};
+    wrap.innerHTML = prof.items.map((txt, i) => {
+      const done = Boolean(map[i]);
+      return `<label class="check-item ${done ? "done" : ""}"><input type="checkbox" data-exi="${i}" ${done ? "checked" : ""}><span>${escapeHtml(txt)}</span></label>`;
+    }).join("");
+    wrap.querySelectorAll("[data-exi]").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        if (!state.exitChecks) state.exitChecks = {};
+        if (!state.exitChecks[profKey]) state.exitChecks[profKey] = {};
+        state.exitChecks[profKey][cb.dataset.exi] = cb.checked;
+        saveState();
+        renderExitChecklist();
+      });
+    });
+  }
+
+  function renderOpsecAudit() {
+    const wrap = document.getElementById("opsec-audit-list");
+    if (!wrap || typeof FieldReady === "undefined") return;
+    const rows = FieldReady.buildOpsecAudit(state);
+    wrap.innerHTML = rows.map((r) => `<div class="diag-row"><span>${escapeHtml(r.text)}</span><span class="${r.ok ? "diag-ok" : "diag-fail"}">${r.ok ? "OK" : "УВАГА"}</span></div>`).join("");
+  }
+
+  function setupFieldReady() {
+    if (typeof FieldReady === "undefined") return;
+
+    // Briefing
+    const briefPre = document.getElementById("brief-pre");
+    const briefOut = document.getElementById("brief-out");
+    document.getElementById("btn-gen-brief")?.addEventListener("click", () => {
+      briefPre.textContent = FieldReady.buildBriefing(state);
+      briefOut.style.display = "block";
+      renderOpsecAudit();
+    });
+    document.getElementById("btn-copy-brief")?.addEventListener("click", async () => {
+      const txt = briefPre.textContent || FieldReady.buildBriefing(state);
+      try { await navigator.clipboard.writeText(txt); showToast("Брифінг скопійовано"); } catch (_) {}
+    });
+    document.getElementById("btn-qr-brief")?.addEventListener("click", () => {
+      const txt = (briefPre.textContent || FieldReady.buildBriefing(state)).slice(0, 125);
+      openQrModal("Брифінг (QR)", txt);
+    });
+
+    // Gear filter pills
+    document.querySelectorAll("#gear-filters [data-gfilter]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        gearFilter = chip.dataset.gfilter;
+        document.querySelectorAll("#gear-filters [data-gfilter]").forEach((c) => c.classList.toggle("active", c === chip));
+        renderFilteredGear();
+      });
+    });
+
+    // Exit checklist
+    const profSel = document.getElementById("exit-profile");
+    if (profSel) {
+      profSel.value = state.exitProfile || "bzvp";
+      profSel.addEventListener("change", () => { saveState(); renderExitChecklist(); });
+    }
+    document.getElementById("btn-reset-exit")?.addEventListener("click", () => {
+      const k = profSel?.value || "bzvp";
+      if (state.exitChecks) delete state.exitChecks[k];
+      saveState();
+      renderExitChecklist();
+      showToast("Чеклист скинуто");
+    });
+
+    renderExitChecklist();
+    renderOpsecAudit();
+    renderFilteredGear();
+  }
+
+  function renderFilteredGear() {
+    const gWrap = document.getElementById("gear-list");
+    if (!gWrap) return;
+    const items = (state.gear || []).filter((g) => {
+      if (gearFilter === "active") return !g.returned && !g.defect;
+      if (gearFilter === "returned") return Boolean(g.returned);
+      if (gearFilter === "defect") return Boolean(g.defect);
+      return true;
+    });
+    if (!items.length) {
+      gWrap.innerHTML = `<p class="muted" style="margin:4px 0;">Записів за цим фільтром немає.</p>`;
+      return;
+    }
+    gWrap.innerHTML = items.map((g) => {
+      const st = g.defect ? "ДЕФЕКТ" : g.returned ? "Повернуто" : "На руках";
+      return `
+        <div class="bat-row">
+          <div>
+            <strong class="mono">${escapeHtml(g.item)}</strong>
+            <div class="muted mono">У кого: ${escapeHtml(g.who)} • <span class="${g.defect ? "diag-fail" : ""}">${st}</span></div>
+          </div>
+          <div class="row" style="gap:5px;">
+            <button class="btn btn-xs ${g.returned ? "btn-ok" : ""}" type="button" data-gf-ret="${g.id}">${g.returned ? "✓" : "Повернути"}</button>
+            <button class="btn btn-xs ${g.defect ? "btn-danger" : ""}" type="button" data-gf-def="${g.id}">Дефект</button>
+            <button class="btn btn-xs btn-danger" type="button" data-gf-del="${g.id}">×</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    gWrap.querySelectorAll("[data-gf-ret]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (state.readOnly) { showToast("Режим Тільки читання"); return; }
+        const g = state.gear.find((x) => x.id === btn.dataset.gfRet);
+        if (g) { g.returned = !g.returned; if (g.returned) g.defect = false; saveState(); renderFilteredGear(); }
+      });
+    });
+    gWrap.querySelectorAll("[data-gf-def]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (state.readOnly) { showToast("Режим Тільки читання"); return; }
+        const g = state.gear.find((x) => x.id === btn.dataset.gfDef);
+        if (g) { g.defect = !g.defect; saveState(); renderFilteredGear(); }
+      });
+    });
+    gWrap.querySelectorAll("[data-gf-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (state.readOnly) { showToast("Режим Тільки читання"); return; }
+        state.gear = state.gear.filter((x) => x.id !== btn.dataset.gfDel);
+        saveState();
+        renderFilteredGear();
+      });
+    });
+  }
+
   function setupBaseTools() {
     // Add custom card
     document.getElementById("custom-card-form").addEventListener("submit", (e) => {
@@ -1726,6 +1862,7 @@
     setupFieldOps();
     setupV2Modules();
     setupV24Modules();
+    setupFieldReady();
     setupBaseTools();
     initServiceWorker();
   }

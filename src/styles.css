@@ -882,3 +882,17 @@ body.compact .quiz-box {
   padding: 0 2px;
   border-radius: 3px;
 }
+
+/* Practical field readiness blocks */
+.brief-box {
+  background: var(--surface-2);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin-top: 10px;
+}
+.gear-badge-defect {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-dim);
+}

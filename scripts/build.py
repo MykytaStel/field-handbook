@@ -22,7 +22,7 @@ SRC_DIR = ROOT / "src"
 PWA_DIR = ROOT / "pwa"
 DIST_DIR = ROOT / "dist"
 
-JS_ORDER = ["diagrams.js", "qr.js", "nav.js", "v21_ui.js", "v22_nav_plus.js", "exif.js", "crypto.js", "uav.js", "squad.js", "v23_squad_plus.js", "v24_srs.js", "fieldops.js", "app.js"]
+JS_ORDER = ["diagrams.js", "qr.js", "nav.js", "v21_ui.js", "v22_nav_plus.js", "exif.js", "crypto.js", "uav.js", "squad.js", "v23_squad_plus.js", "v24_srs.js", "field_ready.js", "fieldops.js", "app.js"]
 
 
 def load_all_cards() -> list[dict]:

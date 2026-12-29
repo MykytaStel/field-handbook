@@ -523,8 +523,7 @@ label.field-label {
   z-index: 30;
   background: var(--surface);
   border-top: 1px solid var(--border);
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
   max-width: 780px;
   margin: 0 auto;
   padding-bottom: env(safe-area-inset-bottom, 0);
@@ -636,4 +635,69 @@ label.field-label {
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--accent);
+}
+
+.bottom-nav .nav-btn {
+  flex: 1 1 0;
+}
+
+.bottom-nav .nav-btn.hidden {
+  display: none;
+}
+
+/* v0.4 UAV module styles */
+.vtx-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.vtx-cell {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 6px;
+  text-align: center;
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  cursor: pointer;
+}
+
+.vtx-cell .vtx-ch {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.vtx-cell .vtx-f {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.vtx-cell.busy {
+  border-color: var(--danger);
+  background: var(--danger-dim);
+  color: var(--danger);
+}
+
+.vtx-cell.warn {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.vtx-cell.ok {
+  border-color: var(--ok);
+}
+
+.bat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.bat-row:last-child {
+  border-bottom: none;
 }

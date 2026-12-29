@@ -21,7 +21,8 @@
     cardIndex: 0,
     quizRevealed: false,
     cleanedBatch: [],
-    blitz: null
+    blitz: null,
+    vtxBusy: []
   };
 
   function loadState() {
@@ -33,11 +34,13 @@
           mastered: Array.isArray(parsed.mastered) ? parsed.mastered : [],
           customCards: Array.isArray(parsed.customCards) ? parsed.customCards : [],
           checklist: parsed.checklist && typeof parsed.checklist === "object" ? parsed.checklist : {},
+          batteries: Array.isArray(parsed.batteries) ? parsed.batteries : [],
+          uavEnabled: parsed.uavEnabled !== undefined ? Boolean(parsed.uavEnabled) : true,
           night: Boolean(parsed.night)
         };
       }
     } catch (_) {}
-    return { mastered: [], customCards: [], checklist: {}, night: false };
+    return { mastered: [], customCards: [], checklist: {}, batteries: [], uavEnabled: true, night: false };
   }
 
   function saveState() {
@@ -607,6 +610,155 @@
     });
   }
 
+  /* ---------- UAV / Power & VTX Module ---------- */
+  function applyUavVisibility() {
+    const navBtn = document.getElementById("nav-btn-uav");
+    const chk = document.getElementById("toggle-uav-module");
+    if (chk) chk.checked = Boolean(state.uavEnabled);
+    if (navBtn) navBtn.classList.toggle("hidden", !state.uavEnabled);
+    if (!state.uavEnabled && ui.tab === "uav") {
+      document.querySelector(".nav-btn[data-tab='handbook']")?.click();
+    }
+  }
+
+  function renderBatteries() {
+    const wrap = document.getElementById("bat-list");
+    if (!wrap) return;
+    if (!state.batteries.length) {
+      wrap.innerHTML = `<p class="muted" style="margin:4px 0;">Поки порожньо. Додай збірку, щоб рахувати цикли локально.</p>`;
+      return;
+    }
+    wrap.innerHTML = state.batteries.map((b) => `
+      <div class="bat-row">
+        <div>
+          <strong class="mono">${escapeHtml(b.name)}</strong>
+          <div class="muted mono">Циклів: ${b.cycles} • Статус: ${escapeHtml(b.status)}</div>
+        </div>
+        <div class="row" style="gap:6px;">
+          <button class="btn btn-xs" type="button" data-bat-inc="${b.id}">+1 цикл</button>
+          <button class="btn btn-xs" type="button" data-bat-st="${b.id}">Статус</button>
+          <button class="btn btn-xs btn-danger" type="button" data-bat-del="${b.id}">×</button>
+        </div>
+      </div>
+    `).join("");
+
+    const statuses = ["OK", "Storage", "Знос"];
+    wrap.querySelectorAll("[data-bat-inc]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const b = state.batteries.find((x) => x.id === btn.dataset.batInc);
+        if (b) { b.cycles += 1; saveState(); renderBatteries(); }
+      });
+    });
+    wrap.querySelectorAll("[data-bat-st]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const b = state.batteries.find((x) => x.id === btn.dataset.batSt);
+        if (b) {
+          b.status = statuses[(statuses.indexOf(b.status) + 1) % statuses.length];
+          saveState();
+          renderBatteries();
+        }
+      });
+    });
+    wrap.querySelectorAll("[data-bat-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.batteries = state.batteries.filter((x) => x.id !== btn.dataset.batDel);
+        saveState();
+        renderBatteries();
+      });
+    });
+  }
+
+  function setupUav() {
+    if (typeof UavTools === "undefined") return;
+
+    const chemEl = document.getElementById("uav-chem");
+    const mahEl = document.getElementById("uav-mah");
+    const sEl = document.getElementById("uav-s");
+    const pEl = document.getElementById("uav-p");
+    const ampEl = document.getElementById("uav-amp");
+    const packOut = document.getElementById("uav-pack-out");
+
+    function updatePack() {
+      const r = UavTools.calcPack({
+        chemKey: chemEl.value,
+        s: Number(sEl.value),
+        p: Number(pEl.value),
+        cellMah: Number(mahEl.value),
+        loadAmp: Number(ampEl.value)
+      });
+      packOut.innerHTML = `
+        <div class="result-line"><span>Конфігурація</span><strong>${r.config} (${r.totalMah} мА·год)</strong></div>
+        <div class="result-line"><span>Повний / Номінал</span><strong>${r.vFull.toFixed(1)} В / ${r.vNom.toFixed(1)} В</strong></div>
+        <div class="result-line"><span>Storage / Поріг під нав.</span><span>${r.vStor.toFixed(1)} В / ${r.vMin.toFixed(1)} В</span></div>
+        <div class="result-line"><span>Енергія (робоча / повна)</span><span>${r.whUsable.toFixed(0)} / ${r.whTotal.toFixed(0)} Вт·год</span></div>
+        <div class="result-line"><span>Орієнтовний час роботи</span><strong>~${r.minutes.toFixed(1)} хв</strong></div>
+      `;
+    }
+    [chemEl, mahEl, sEl, pEl, ampEl].forEach((el) => el.addEventListener("input", updatePack));
+    updatePack();
+
+    // VTX 5.8 GHz Planner
+    const bandEl = document.getElementById("vtx-band");
+    const gridEl = document.getElementById("vtx-grid");
+    const presetsEl = document.getElementById("vtx-presets");
+
+    function renderVtx() {
+      const cells = UavTools.findClearChannels(ui.vtxBusy, 35, bandEl.value);
+      gridEl.innerHTML = cells.map((c) => `
+        <button type="button" class="vtx-cell ${c.status}" data-freq="${c.freq}">
+          <div class="vtx-ch">${c.ch}</div>
+          <div class="vtx-f">${c.freq}</div>
+        </button>
+      `).join("");
+
+      gridEl.querySelectorAll("[data-freq]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const f = Number(btn.dataset.freq);
+          if (ui.vtxBusy.includes(f)) ui.vtxBusy = ui.vtxBusy.filter((x) => x !== f);
+          else ui.vtxBusy.push(f);
+          renderVtx();
+        });
+      });
+
+      presetsEl.innerHTML = `
+        <div class="result-line"><span>Зайняті (МГц)</span><span>${ui.vtxBusy.length ? ui.vtxBusy.sort((a,b)=>a-b).join(", ") : "не обрано"}</span></div>
+        <div class="result-line"><span>3 екіпажі (IMD-чисті)</span><span>${UavTools.CREW_PRESETS[3].join(" · ")}</span></div>
+        <div class="result-line"><span>4 екіпажі (IMD-чисті)</span><span>${UavTools.CREW_PRESETS[4].join(" · ")}</span></div>
+      `;
+    }
+
+    bandEl.addEventListener("change", renderVtx);
+    document.getElementById("vtx-clear").addEventListener("click", () => {
+      ui.vtxBusy = [];
+      renderVtx();
+    });
+    renderVtx();
+
+    // Battery tracker form
+    document.getElementById("bat-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("bat-name").value.trim();
+      const status = document.getElementById("bat-status").value;
+      if (!name) return;
+      state.batteries.unshift({ id: "bat-" + Date.now(), name, status, cycles: 0 });
+      saveState();
+      e.target.reset();
+      renderBatteries();
+      showToast("Збірку додано");
+    });
+
+    // Module visibility toggle
+    document.getElementById("toggle-uav-module").addEventListener("change", (e) => {
+      state.uavEnabled = e.target.checked;
+      saveState();
+      applyUavVisibility();
+      showToast(state.uavEnabled ? "Модуль БПЛА увімкнено" : "Модуль БПЛА приховано");
+    });
+
+    applyUavVisibility();
+    renderBatteries();
+  }
+
   function setupBaseTools() {
     // Add custom card
     document.getElementById("custom-card-form").addEventListener("submit", (e) => {
@@ -676,12 +828,16 @@
           mastered: Array.isArray(data.state.mastered) ? data.state.mastered : [],
           customCards: Array.isArray(data.state.customCards) ? data.state.customCards : [],
           checklist: data.state.checklist || {},
+          batteries: Array.isArray(data.state.batteries) ? data.state.batteries : [],
+          uavEnabled: data.state.uavEnabled !== undefined ? Boolean(data.state.uavEnabled) : true,
           night: Boolean(data.state.night)
         };
         saveState();
         applyNightMode();
         renderHandbook();
         renderChecklist();
+        applyUavVisibility();
+        renderBatteries();
         showToast("Базу відновлено з бекапу");
       } catch (err) {
         showToast("Помилка імпорту або невірний пароль");
@@ -694,10 +850,12 @@
     document.getElementById("btn-wipe").addEventListener("click", () => {
       if (!confirm("Очистити всі локальні картки, прогрес і чеклист на цьому пристрої?")) return;
       localStorage.removeItem(STORAGE_KEY);
-      state = { mastered: [], customCards: [], checklist: {}, night: false };
+      state = { mastered: [], customCards: [], checklist: {}, batteries: [], uavEnabled: true, night: false };
       applyNightMode();
       renderHandbook();
       renderChecklist();
+      applyUavVisibility();
+      renderBatteries();
       showToast("Локальні дані стерто");
     });
   }
@@ -831,6 +989,7 @@
     renderChecklist();
     setupOpsec();
     setupNavigation();
+    setupUav();
     setupBaseTools();
     initServiceWorker();
   }

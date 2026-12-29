@@ -123,6 +123,64 @@ const FieldDiagrams = (() => {
         </g>
       </svg>
     `
+,
+    "hand-signals": `
+      <svg viewBox="0 0 340 165" class="diagram-svg" role="img" aria-label="Базові сигнали руками">
+        <rect x="1" y="1" width="338" height="163" rx="8" fill="var(--surface-2)" stroke="var(--border)"/>
+        <g font-family="ui-monospace, monospace" font-size="10.5" text-anchor="middle">
+          <!-- 1. STOP -->
+          <rect x="14" y="14" width="96" height="136" rx="6" fill="var(--surface)" stroke="var(--border)"/>
+          <rect x="48" y="34" width="28" height="26" rx="6" fill="var(--accent-dim)" stroke="var(--accent)" stroke-width="2"/>
+          <line x1="62" y1="60" x2="62" y2="96" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/>
+          <text x="62" y="118" fill="var(--accent)" font-weight="700">СТІЙ / ЗАВМРИ</text>
+          <text x="62" y="135" fill="var(--muted)">Кулак угору</text>
+
+          <!-- 2. RALLY -->
+          <rect x="122" y="14" width="96" height="136" rx="6" fill="var(--surface)" stroke="var(--border)"/>
+          <ellipse cx="170" cy="40" rx="22" ry="8" fill="none" stroke="var(--ok)" stroke-width="2" stroke-dasharray="4 3"/>
+          <polygon points="188,36 194,42 185,43" fill="var(--ok)"/>
+          <line x1="170" y1="48" x2="170" y2="96" stroke="var(--text)" stroke-width="3.5" stroke-linecap="round"/>
+          <text x="170" y="118" fill="var(--ok)" font-weight="700">ЗБІР / ДО МЕНЕ</text>
+          <text x="170" y="135" fill="var(--muted)">Коло над головою</text>
+
+          <!-- 3. DOWN -->
+          <rect x="230" y="14" width="96" height="136" rx="6" fill="var(--surface)" stroke="var(--border)"/>
+          <line x1="252" y1="48" x2="304" y2="48" stroke="var(--text)" stroke-width="4" stroke-linecap="round"/>
+          <line x1="278" y1="58" x2="278" y2="88" stroke="var(--danger)" stroke-width="2.5"/>
+          <polygon points="272,84 278,95 284,84" fill="var(--danger)"/>
+          <text x="278" y="118" fill="var(--danger)" font-weight="700">ЛЯГТИ / НИЖЧЕ</text>
+          <text x="278" y="135" fill="var(--muted)">Долоня вниз</text>
+        </g>
+      </svg>
+    `,
+    "sectors-360": `
+      <svg viewBox="0 0 340 165" class="diagram-svg" role="img" aria-label="Кругова оборона 360 градусів">
+        <rect x="1" y="1" width="338" height="163" rx="8" fill="var(--surface-2)" stroke="var(--border)"/>
+        <g transform="translate(88,82)">
+          <circle cx="0" cy="0" r="60" fill="none" stroke="var(--border)" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <!-- 4 overlapping sectors -->
+          <path d="M0 0 L-36 -48 A60 60 0 0 1 36 -48 Z" fill="var(--accent-dim)" stroke="var(--accent)" stroke-width="1.5"/>
+          <path d="M0 0 L48 -36 A60 60 0 0 1 48 36 Z" fill="var(--ok-dim)" stroke="var(--ok)" stroke-width="1.5"/>
+          <path d="M0 0 L36 48 A60 60 0 0 1 -36 48 Z" fill="var(--accent-dim)" stroke="var(--accent)" stroke-width="1.5"/>
+          <path d="M0 0 L-48 36 A60 60 0 0 1 -48 -36 Z" fill="var(--ok-dim)" stroke="var(--ok)" stroke-width="1.5"/>
+          <!-- Soldiers -->
+          <circle cx="0" cy="-22" r="5" fill="var(--text)"/>
+          <circle cx="22" cy="0" r="5" fill="var(--text)"/>
+          <circle cx="0" cy="22" r="5" fill="var(--text)"/>
+          <circle cx="-22" cy="0" r="5" fill="var(--text)"/>
+          <text x="0" y="3" text-anchor="middle" fill="var(--muted)" font-family="monospace" font-size="9">360°</text>
+        </g>
+        <g font-family="ui-monospace, monospace" font-size="11">
+          <text x="172" y="34" fill="var(--accent)" font-weight="700">КРУГОВИЙ КОНТРОЛЬ</text>
+          <text x="172" y="54" fill="var(--text)">• Сектори перекриваються</text>
+          <text x="172" y="72" fill="var(--muted)">• Не дивись у спину</text>
+          <text x="172" y="88" fill="var(--muted)">  напарнику</text>
+          <line x1="172" y1="100" x2="322" y2="100" stroke="var(--border)"/>
+          <text x="172" y="120" fill="var(--ok)" font-weight="700">+ КОНТРОЛЬ НЕБА (БПЛА)</text>
+          <text x="172" y="138" fill="var(--muted)">Дистанція в русі: 10–15 м</text>
+        </g>
+      </svg>
+    `
   };
 
   function get(name) {

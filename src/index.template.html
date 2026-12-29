@@ -177,9 +177,84 @@
         </div>
       </section>
 
+      <!-- TAB: UAV / POWER MODULE -->
+      <section id="tab-uav" class="tab-panel">
+        <div class="panel">
+          <h2 class="panel-title">Калькулятор батарей (Li-Ion / LiPo)</h2>
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="uav-chem">Хімія елементів</label>
+              <select id="uav-chem">
+                <option value="liion">Li-Ion (18650 / 21700)</option>
+                <option value="lipo">LiPo (стандарт 4.2 В)</option>
+                <option value="lihv">LiHV (4.35 В)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="uav-mah">Ємність 1 елемента (мА·год)</label>
+              <input id="uav-mah" type="number" value="4200" step="100">
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="uav-s">Послідовно (S)</label>
+              <input id="uav-s" type="number" value="6" min="1" max="14">
+            </div>
+            <div>
+              <label class="field-label" for="uav-p">Паралельно (P)</label>
+              <input id="uav-p" type="number" value="2" min="1" max="8">
+            </div>
+          </div>
+          <label class="field-label" for="uav-amp">Середній струм навантаження (А)</label>
+          <input id="uav-amp" type="number" value="18" step="1" min="0.5">
+          <div id="uav-pack-out" class="result-box"></div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">Розведення частот VTX 5.8 ГГц</h2>
+          <p class="muted" style="margin-top:0;">Натисни на канали, зайняті сусідніми екіпажами — система підсвітить конфліктні частоти (&lt;35 МГц) і вільні вікна.</p>
+          <div class="row" style="justify-content:space-between;">
+            <select id="vtx-band" style="max-width:180px;">
+              <option value="R">Raceband (R1–R8)</option>
+              <option value="F">Fatshark (F1–F8)</option>
+              <option value="A">Band A (Boscam)</option>
+              <option value="B">Band B</option>
+              <option value="E">Band E</option>
+              <option value="L">Lowband (L1–L8)</option>
+            </select>
+            <button id="vtx-clear" class="btn btn-sm" type="button">Скинути зайняті</button>
+          </div>
+          <div id="vtx-grid" class="vtx-grid"></div>
+          <div id="vtx-presets" class="result-box" style="font-size:12.5px;"></div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">Локальний журнал збірок батарей</h2>
+          <form id="bat-form" class="row" style="margin-bottom:10px;">
+            <input id="bat-name" type="text" placeholder="Маркування (напр. 6S2P #04)" style="flex:1;min-width:150px;" required>
+            <select id="bat-status" style="width:130px;">
+              <option value="OK">Готова</option>
+              <option value="Storage">Storage</option>
+              <option value="Знос">Знос</option>
+            </select>
+            <button class="btn btn-primary btn-sm" type="submit">+ Додати</button>
+          </form>
+          <div id="bat-list"></div>
+        </div>
+      </section>
+
       <!-- TAB 4: BASE / SETTINGS -->
       <section id="tab-base" class="tab-panel">
         <div id="sw-status" class="status-banner">Перевірка статусу офлайн-кешу...</div>
+
+        <div class="panel">
+          <h2 class="panel-title">Спецмодулі</h2>
+          <label class="check-item" style="padding:4px 0;">
+            <input type="checkbox" id="toggle-uav-module">
+            <span><strong>Модуль БПЛА і живлення</strong> — калькулятор Li-Ion/LiPo, сітка VTX 5.8 ГГц і журнал батарей</span>
+          </label>
+        </div>
+
 
         <div class="panel">
           <h2 class="panel-title">Чеклист підготовки пристрою</h2>
@@ -197,6 +272,8 @@
               <option value="Такмед">Такмед</option>
               <option value="Мінна безпека">Мінна безпека</option>
               <option value="Інженерна">Інженерна</option>
+              <option value="РХБЗ">РХБЗ</option>
+              <option value="Тактика">Тактика</option>
               <option value="Навігація">Навігація</option>
               <option value="Зв'язок">Зв'язок</option>
               <option value="Зброя">Зброя</option>
@@ -240,6 +317,10 @@
       <button class="nav-btn" data-tab="nav" type="button">
         <span class="nav-ico">[⌖]</span>
         <span>Навігація</span>
+      </button>
+      <button class="nav-btn" data-tab="uav" id="nav-btn-uav" type="button">
+        <span class="nav-ico">[⚡]</span>
+        <span>БПЛА</span>
       </button>
       <button class="nav-btn" data-tab="base" type="button">
         <span class="nav-ico">[⚙]</span>

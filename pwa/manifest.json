@@ -1,0 +1,19 @@
+{
+  "name": "Польовий Довідник",
+  "short_name": "Довідник",
+  "description": "Офлайн-довідник у картках, очищення EXIF/OPSEC та навігаційний конвертер",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#111315",
+  "theme_color": "#111315",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

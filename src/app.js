@@ -1,0 +1,702 @@
+/* Field Handbook Main App — Offline-first state, cards, OPSEC, Navigation, Backup */
+(() => {
+  const STORAGE_KEY = "field_handbook_state_v1";
+  const DEFAULT_CHECKLIST = [
+    "Встановлено на домашній екран як PWA",
+    "Протестовано в авіарежимі після перезавантаження телефону",
+    "У камері вимкнено збереження геолокації",
+    "Вимкнено автобекап фото/відео у хмару (iCloud / Google Photos)",
+    "Встановлено PIN 6+ цифр і приховано прев'ю сповіщень на екрані блокування",
+    "Зроблено резервний експорт бази (.json) на другий носій"
+  ];
+
+  let baseCards = [];
+  let state = loadState();
+  let ui = {
+    tab: "handbook",
+    category: "Усі",
+    onlyUnmastered: false,
+    search: "",
+    viewMode: "list", // list | cards
+    cardIndex: 0,
+    quizRevealed: false,
+    cleanedBatch: []
+  };
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          mastered: Array.isArray(parsed.mastered) ? parsed.mastered : [],
+          customCards: Array.isArray(parsed.customCards) ? parsed.customCards : [],
+          checklist: parsed.checklist && typeof parsed.checklist === "object" ? parsed.checklist : {},
+          night: Boolean(parsed.night)
+        };
+      }
+    } catch (_) {}
+    return { mastered: [], customCards: [], checklist: {}, night: false };
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (_) {
+      showToast("Не вдалося зберегти в localStorage");
+    }
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove("show"), 2200);
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function allCards() {
+    return [...state.customCards, ...baseCards];
+  }
+
+  function filteredCards() {
+    const q = ui.search.trim().toLowerCase();
+    return allCards().filter((c) => {
+      if (ui.category !== "Усі" && c.category !== ui.category) return false;
+      if (ui.onlyUnmastered && state.mastered.includes(c.id)) return false;
+      if (!q) return true;
+      const hay = [
+        c.title,
+        c.summary || "",
+        c.category || "",
+        ...(c.steps || []),
+        ...(c.tags || [])
+      ].join(" ").toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
+  /* ---------- Handbook Rendering ---------- */
+  function renderCategoryChips() {
+    const cats = ["Усі", ...new Set(allCards().map((c) => c.category))];
+    const wrap = document.getElementById("cat-chips");
+    wrap.innerHTML = cats.map((cat) => `
+      <button class="chip ${ui.category === cat ? "active" : ""}" data-cat="${escapeHtml(cat)}">
+        ${escapeHtml(cat)}
+      </button>
+    `).join("");
+
+    wrap.querySelectorAll(".chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ui.category = btn.dataset.cat;
+        ui.cardIndex = 0;
+        ui.quizRevealed = false;
+        renderHandbook();
+      });
+    });
+  }
+
+  function renderProgress() {
+    const total = allCards().length;
+    const done = allCards().filter((c) => state.mastered.includes(c.id)).length;
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    document.getElementById("progress-label").textContent = `Засвоєно: ${done} / ${total}`;
+    document.getElementById("progress-pct").textContent = `${pct}%`;
+    document.getElementById("progress-fill").style.width = `${pct}%`;
+  }
+
+  function buildCardHtml(card, compact) {
+    const isMastered = state.mastered.includes(card.id);
+    const isCrit = card.priority === "Критично";
+    const stepsHtml = (card.steps || [])
+      .map((s) => `<li>${escapeHtml(s)}</li>`)
+      .join("");
+
+    const quizHtml = card.quiz_q ? `
+      <div class="quiz-box">
+        <p class="quiz-q">Самоперевірка: ${escapeHtml(card.quiz_q)}</p>
+        ${
+          compact
+            ? `<button class="btn btn-sm" data-action="toggle-quiz" data-id="${escapeHtml(card.id)}">
+                 ${ui.quizRevealed ? "Сховати відповідь" : "Показати відповідь"}
+               </button>
+               ${ui.quizRevealed ? `<p class="quiz-a">${escapeHtml(card.quiz_a || "")}</p>` : ""}`
+            : `<details>
+                 <summary class="muted" style="cursor:pointer;font-weight:600;">Показати відповідь</summary>
+                 <p class="quiz-a">${escapeHtml(card.quiz_a || "")}</p>
+               </details>`
+        }
+      </div>
+    ` : "";
+
+    return `
+      <article class="kb-card ${isMastered ? "mastered" : ""}">
+        <div class="kb-head">
+          <div>
+            <div class="kb-meta">
+              <span class="tag">${escapeHtml(card.category)}</span>
+              ${card.priority ? `<span class="tag ${isCrit ? "tag-crit" : ""}">${escapeHtml(card.priority)}</span>` : ""}
+              ${card.custom ? `<span class="tag tag-custom">Локальна</span>` : ""}
+            </div>
+            <h3 class="kb-title">${escapeHtml(card.title)}</h3>
+          </div>
+        </div>
+        ${card.summary ? `<p class="kb-summary">${escapeHtml(card.summary)}</p>` : ""}
+        <ul class="kb-steps">${stepsHtml}</ul>
+        ${quizHtml}
+        <div class="row" style="margin-top:10px;justify-content:space-between;">
+          <button class="btn btn-sm ${isMastered ? "btn-ok" : ""}" data-action="master" data-id="${escapeHtml(card.id)}">
+            ${isMastered ? "✓ Засвоєно" : "Позначити засвоєною"}
+          </button>
+          ${card.custom ? `<button class="btn btn-sm btn-danger" data-action="delete" data-id="${escapeHtml(card.id)}">Видалити</button>` : ""}
+        </div>
+      </article>
+    `;
+  }
+
+  function renderHandbook() {
+    renderCategoryChips();
+    renderProgress();
+
+    const list = filteredCards();
+    const container = document.getElementById("kb-container");
+
+    if (!list.length) {
+      container.innerHTML = `<div class="panel muted">Нічого не знайдено за цим фільтром.</div>`;
+      return;
+    }
+
+    if (ui.viewMode === "list") {
+      container.innerHTML = list.map((c) => buildCardHtml(c, false)).join("");
+    } else {
+      if (ui.cardIndex >= list.length) ui.cardIndex = 0;
+      if (ui.cardIndex < 0) ui.cardIndex = list.length - 1;
+      const card = list[ui.cardIndex];
+      container.innerHTML = `
+        <div class="card-nav-bar">
+          <button class="btn btn-sm" id="card-prev">← Попередня</button>
+          <span class="mono muted">${ui.cardIndex + 1} / ${list.length}</span>
+          <button class="btn btn-sm" id="card-next">Наступна →</button>
+        </div>
+        <div id="swipe-area">${buildCardHtml(card, true)}</div>
+        <p class="muted" style="text-align:center;margin-top:6px;">Свайп вліво/вправо або стрілки клавіатури</p>
+      `;
+
+      document.getElementById("card-prev").addEventListener("click", () => stepCard(-1, list.length));
+      document.getElementById("card-next").addEventListener("click", () => stepCard(1, list.length));
+
+      let startX = 0;
+      const swipe = document.getElementById("swipe-area");
+      swipe.addEventListener("touchstart", (e) => { startX = e.changedTouches[0].screenX; }, { passive: true });
+      swipe.addEventListener("touchend", (e) => {
+        const dx = e.changedTouches[0].screenX - startX;
+        if (Math.abs(dx) > 48) stepCard(dx < 0 ? 1 : -1, list.length);
+      }, { passive: true });
+    }
+
+    container.querySelectorAll("[data-action='master']").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.id;
+        if (state.mastered.includes(id)) {
+          state.mastered = state.mastered.filter((x) => x !== id);
+        } else {
+          state.mastered.push(id);
+        }
+        saveState();
+        renderHandbook();
+      });
+    });
+
+    container.querySelectorAll("[data-action='delete']").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.id;
+        state.customCards = state.customCards.filter((x) => x.id !== id);
+        state.mastered = state.mastered.filter((x) => x !== id);
+        saveState();
+        showToast("Картку видалено");
+        renderHandbook();
+      });
+    });
+
+    container.querySelectorAll("[data-action='toggle-quiz']").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ui.quizRevealed = !ui.quizRevealed;
+        renderHandbook();
+      });
+    });
+  }
+
+  function stepCard(delta, total) {
+    ui.cardIndex = (ui.cardIndex + delta + total) % total;
+    ui.quizRevealed = false;
+    renderHandbook();
+  }
+
+  /* ---------- OPSEC Batch Cleaner ---------- */
+  function setupOpsec() {
+    const input = document.getElementById("exif-input");
+    const drop = document.getElementById("exif-drop");
+    const qualityEl = document.getElementById("exif-quality");
+    const qualityVal = document.getElementById("exif-quality-val");
+    const listEl = document.getElementById("exif-results");
+    const dlAllBtn = document.getElementById("exif-dl-all");
+
+    qualityEl.addEventListener("input", () => {
+      qualityVal.textContent = `${Math.round(Number(qualityEl.value) * 100)}%`;
+    });
+
+    drop.addEventListener("click", () => input.click());
+    drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.style.borderColor = "var(--accent)"; });
+    drop.addEventListener("dragleave", () => { drop.style.borderColor = ""; });
+    drop.addEventListener("drop", (e) => {
+      e.preventDefault();
+      drop.style.borderColor = "";
+      if (e.dataTransfer.files.length) processFiles(e.dataTransfer.files);
+    });
+    input.addEventListener("change", () => {
+      if (input.files.length) processFiles(input.files);
+      input.value = "";
+    });
+
+    async function processFiles(fileList) {
+      ui.cleanedBatch = [];
+      listEl.innerHTML = `<p class="muted">Очищення локально...</p>`;
+      const q = Number(qualityEl.value) || 0.9;
+      const results = [];
+
+      for (const file of Array.from(fileList)) {
+        try {
+          const res = await OpsecExif.cleanImageFile(file, q);
+          results.push(res);
+        } catch (err) {
+          results.push({ originalName: file.name, error: err.message });
+        }
+      }
+      ui.cleanedBatch = results.filter((r) => !r.error);
+      dlAllBtn.style.display = ui.cleanedBatch.length > 1 ? "inline-flex" : "none";
+
+      listEl.innerHTML = results.map((r, idx) => {
+        if (r.error) {
+          return `<div class="file-item"><strong class="mono">${escapeHtml(r.originalName)}</strong><div class="muted">${escapeHtml(r.error)}</div></div>`;
+        }
+        const pills = r.findings.length
+          ? r.findings.map((f) => `<span class="meta-pill">Видалено: ${escapeHtml(f)}</span>`).join("")
+          : `<span class="meta-pill clean">Прихованих тегів не виявлено (перекодовано)</span>`;
+
+        return `
+          <div class="file-item">
+            <div class="row" style="justify-content:space-between;">
+              <div>
+                <div class="mono" style="font-size:13px;">${escapeHtml(r.originalName)} → <strong>${escapeHtml(r.cleanName)}</strong></div>
+                <div class="muted mono">${r.width}×${r.height} • ${(r.originalSize / 1024).toFixed(0)} КБ → ${(r.cleanSize / 1024).toFixed(0)} КБ</div>
+              </div>
+              <button class="btn btn-sm btn-primary" data-dl-idx="${idx}">Зберегти</button>
+            </div>
+            <div style="margin-top:6px;">${pills}</div>
+          </div>
+        `;
+      }).join("");
+
+      listEl.querySelectorAll("[data-dl-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = results[Number(btn.dataset.dlIdx)];
+          if (item && item.blob) downloadBlob(item.blob, item.cleanName);
+        });
+      });
+    }
+
+    dlAllBtn.addEventListener("click", () => {
+      ui.cleanedBatch.forEach((item, i) => {
+        setTimeout(() => downloadBlob(item.blob, item.cleanName), i * 180);
+      });
+    });
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /* ---------- Navigation & Coordinates ---------- */
+  function setupNavigation() {
+    const latEl = document.getElementById("nav-lat");
+    const lonEl = document.getElementById("nav-lon");
+    const mgrsEl = document.getElementById("nav-mgrs");
+    const uskXEl = document.getElementById("nav-usk-x");
+    const uskYEl = document.getElementById("nav-usk-y");
+    const outEl = document.getElementById("nav-coord-out");
+
+    function renderCoordResult(lat, lon) {
+      const m = NavMath.wgs84ToMgrs(lat, lon, 5);
+      const usk = NavMath.wgs84ToUsk2000(lat, lon);
+      latEl.value = lat.toFixed(6);
+      lonEl.value = lon.toFixed(6);
+      mgrsEl.value = m.mgrs;
+      uskXEl.value = Math.round(usk.x);
+      uskYEl.value = Math.round(usk.y);
+
+      outEl.innerHTML = `
+        <div class="result-line"><span>WGS-84</span><strong>${lat.toFixed(6)}, ${lon.toFixed(6)}</strong></div>
+        <div class="result-line"><span>MGRS (1м)</span><strong>${m.mgrs}</strong></div>
+        <div class="result-line"><span>UTM</span><span>${m.utm.zone}${m.utm.band} E ${Math.round(m.utm.easting)} N ${Math.round(m.utm.northing)}</span></div>
+        <div class="result-line"><span>УСК-2000 (Зона ${usk.zone})</span><strong>X ${Math.round(usk.x)} / Y ${Math.round(usk.y)}</strong></div>
+      `;
+    }
+
+    document.getElementById("btn-from-wgs").addEventListener("click", () => {
+      try {
+        const lat = parseFloat(latEl.value.replace(",", "."));
+        const lon = parseFloat(lonEl.value.replace(",", "."));
+        if (Number.isNaN(lat) || Number.isNaN(lon)) throw new Error("Введи широту та довготу");
+        renderCoordResult(lat, lon);
+      } catch (e) {
+        outEl.innerHTML = `<span style="color:var(--danger);">${escapeHtml(e.message)}</span>`;
+      }
+    });
+
+    document.getElementById("btn-from-mgrs").addEventListener("click", () => {
+      try {
+        const pt = NavMath.mgrsToWgs84(mgrsEl.value);
+        renderCoordResult(pt.lat, pt.lon);
+      } catch (e) {
+        outEl.innerHTML = `<span style="color:var(--danger);">${escapeHtml(e.message)}</span>`;
+      }
+    });
+
+    document.getElementById("btn-from-usk").addEventListener("click", () => {
+      try {
+        const x = parseFloat(uskXEl.value);
+        const y = parseFloat(uskYEl.value);
+        if (Number.isNaN(x) || Number.isNaN(y)) throw new Error("Введи X (Північ) та Y (Схід із префіксом зони)");
+        const pt = NavMath.usk2000ToWgs84(x, y);
+        renderCoordResult(pt.lat, pt.lon);
+      } catch (e) {
+        outEl.innerHTML = `<span style="color:var(--danger);">${escapeHtml(e.message)}</span>`;
+      }
+    });
+
+    // Azimuth & Compass
+    const azInput = document.getElementById("az-val");
+    const azType = document.getElementById("az-type");
+    const declInput = document.getElementById("az-decl");
+    const azOut = document.getElementById("az-out");
+    const needle = document.getElementById("compass-needle");
+    const backNeedle = document.getElementById("compass-back");
+
+    function updateAzimuth() {
+      const val = parseFloat(azInput.value);
+      const decl = parseFloat(declInput.value) || 0;
+      if (Number.isNaN(val)) return;
+
+      let trueAz, magAz;
+      if (azType.value === "mag") {
+        magAz = NavMath.normalizeAngle(val);
+        trueAz = NavMath.normalizeAngle(magAz + decl);
+      } else {
+        trueAz = NavMath.normalizeAngle(val);
+        magAz = NavMath.normalizeAngle(trueAz - decl);
+      }
+      const backTrue = NavMath.normalizeAngle(trueAz + 180);
+      const backMag = NavMath.normalizeAngle(magAz + 180);
+
+      needle.setAttribute("transform", `rotate(${trueAz} 100 100)`);
+      backNeedle.setAttribute("transform", `rotate(${backTrue} 100 100)`);
+
+      azOut.innerHTML = `
+        <div class="result-line"><span>Істинний (карта)</span><strong>${trueAz.toFixed(1)}°</strong></div>
+        <div class="result-line"><span>Магнітний (компас)</span><strong>${magAz.toFixed(1)}°</strong></div>
+        <div class="result-line"><span>Зворотний (іст. / магн.)</span><strong>${backTrue.toFixed(1)}° / ${backMag.toFixed(1)}°</strong></div>
+      `;
+    }
+
+    [azInput, azType, declInput].forEach((el) => el.addEventListener("input", updateAzimuth));
+    updateAzimuth();
+
+    // Mil formula calculator
+    const milSize = document.getElementById("mil-size");
+    const milAngle = document.getElementById("mil-angle");
+    const milScale = document.getElementById("mil-scale");
+    const milOut = document.getElementById("mil-out");
+
+    function updateMil() {
+      const h = parseFloat(milSize.value);
+      const y = parseFloat(milAngle.value);
+      const scale = parseFloat(milScale.value) || 6000;
+      if (!h || !y || y <= 0) {
+        milOut.textContent = "Введи розмір цілі (м) та кут у тисячних";
+        return;
+      }
+      // Exact factor: scale / (2*pi) -> ~954.9 for 6000, ~1018.6 for 6400; standard field formula uses 1000
+      const distStd = (h * 1000) / y;
+      const distExact = (h * (scale / (2 * Math.PI))) / y;
+      milOut.innerHTML = `
+        <div class="result-line"><span>Польова формула (H×1000/Y)</span><strong>${Math.round(distStd)} м</strong></div>
+        <div class="result-line"><span>Точно для шкали ${scale}</span><span>${Math.round(distExact)} м</span></div>
+      `;
+    }
+
+    [milSize, milAngle, milScale].forEach((el) => el.addEventListener("input", updateMil));
+    updateMil();
+  }
+
+  /* ---------- Base / Custom Cards / Checklist / Backup ---------- */
+  function renderChecklist() {
+    const wrap = document.getElementById("checklist-wrap");
+    wrap.innerHTML = DEFAULT_CHECKLIST.map((label, idx) => {
+      const checked = Boolean(state.checklist[idx]);
+      return `
+        <label class="check-item ${checked ? "done" : ""}">
+          <input type="checkbox" data-chk="${idx}" ${checked ? "checked" : ""}>
+          <span>${escapeHtml(label)}</span>
+        </label>
+      `;
+    }).join("");
+
+    wrap.querySelectorAll("input[type='checkbox']").forEach((box) => {
+      box.addEventListener("change", () => {
+        state.checklist[box.dataset.chk] = box.checked;
+        saveState();
+        renderChecklist();
+      });
+    });
+  }
+
+  function setupBaseTools() {
+    // Add custom card
+    document.getElementById("custom-card-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const title = document.getElementById("cc-title").value.trim();
+      const category = document.getElementById("cc-cat").value;
+      const stepsRaw = document.getElementById("cc-steps").value.trim();
+      if (!title || !stepsRaw) return;
+
+      const steps = stepsRaw.split("\n").map((s) => s.trim()).filter(Boolean);
+      state.customCards.unshift({
+        id: "custom-" + Date.now(),
+        category,
+        priority: "Особиста",
+        title,
+        summary: "Додано локально на цьому пристрої",
+        steps,
+        tags: ["локальна"],
+        custom: true
+      });
+      saveState();
+      e.target.reset();
+      showToast("Локальну картку додано");
+      renderHandbook();
+    });
+
+    // Export backup (plain or encrypted)
+    document.getElementById("btn-export").addEventListener("click", async () => {
+      const pass = document.getElementById("backup-pass").value;
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        version: 1,
+        state
+      };
+      try {
+        let outObj = payload;
+        let suffix = "backup.json";
+        if (pass.trim()) {
+          outObj = await BackupCrypto.encryptJson(payload, pass.trim());
+          suffix = "backup.enc.json";
+        }
+        const blob = new Blob([JSON.stringify(outObj, null, 2)], { type: "application/json" });
+        const date = new Date().toISOString().slice(0, 10);
+        downloadBlob(blob, `field-handbook-${date}.${suffix}`);
+        showToast(pass.trim() ? "Шифрований бекап збережено" : "Бекап збережено");
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    // Import backup
+    const importInput = document.getElementById("import-file");
+    document.getElementById("btn-import").addEventListener("click", () => importInput.click());
+    importInput.addEventListener("change", async () => {
+      const file = importInput.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        let data = parsed;
+        if (parsed.format === "field-handbook-encrypted-v1") {
+          const pass = document.getElementById("backup-pass").value.trim() || prompt("Введи пароль для розшифрування бекапу:");
+          if (!pass) return;
+          data = await BackupCrypto.decryptJson(parsed, pass);
+        }
+        if (!data || !data.state) throw new Error("Невідомий формат файлу бекапу");
+        state = {
+          mastered: Array.isArray(data.state.mastered) ? data.state.mastered : [],
+          customCards: Array.isArray(data.state.customCards) ? data.state.customCards : [],
+          checklist: data.state.checklist || {},
+          night: Boolean(data.state.night)
+        };
+        saveState();
+        applyNightMode();
+        renderHandbook();
+        renderChecklist();
+        showToast("Базу відновлено з бекапу");
+      } catch (err) {
+        showToast("Помилка імпорту або невірний пароль");
+      } finally {
+        importInput.value = "";
+      }
+    });
+
+    // Emergency wipe
+    document.getElementById("btn-wipe").addEventListener("click", () => {
+      if (!confirm("Очистити всі локальні картки, прогрес і чеклист на цьому пристрої?")) return;
+      localStorage.removeItem(STORAGE_KEY);
+      state = { mastered: [], customCards: [], checklist: {}, night: false };
+      applyNightMode();
+      renderHandbook();
+      renderChecklist();
+      showToast("Локальні дані стерто");
+    });
+  }
+
+  /* ---------- Night Mode, Tabs & Service Worker ---------- */
+  function applyNightMode() {
+    document.body.classList.toggle("night", state.night);
+    const btn = document.getElementById("btn-night");
+    btn.classList.toggle("active", state.night);
+    btn.textContent = state.night ? "День" : "Ніч";
+  }
+
+  function updateNetworkBadge() {
+    const badge = document.getElementById("net-badge");
+    if (navigator.onLine) {
+      badge.textContent = "ONLINE";
+      badge.classList.remove("offline");
+    } else {
+      badge.textContent = "OFFLINE";
+      badge.classList.add("offline");
+    }
+  }
+
+  async function initServiceWorker() {
+    const banner = document.getElementById("sw-status");
+    const buildVer = document.documentElement.dataset.build || "portable";
+
+    if (window.__INLINE_DATA__) {
+      banner.textContent = `Портативна автономна збірка (${buildVer}) — усі дані вбудовано у файл`;
+      banner.classList.add("ok");
+      return;
+    }
+
+    if (!("serviceWorker" in navigator)) {
+      banner.textContent = "Service Worker не підтримується цим браузером";
+      return;
+    }
+
+    try {
+      const reg = await navigator.serviceWorker.register("./sw.js");
+      await navigator.serviceWorker.ready;
+      banner.textContent = `Офлайн-кеш активний • збірка ${buildVer}`;
+      banner.classList.add("ok");
+
+      document.getElementById("btn-sw-update").addEventListener("click", async () => {
+        try {
+          await reg.update();
+          showToast("Перевірено оновлення кешу");
+        } catch (_) {
+          showToast("Немає мережі — працюємо з кешу");
+        }
+      });
+    } catch (err) {
+      banner.textContent = `Кеш не активовано (потрібен HTTPS або localhost)`;
+    }
+  }
+
+  async function loadCardsData() {
+    if (Array.isArray(window.__INLINE_DATA__)) {
+      baseCards = window.__INLINE_DATA__;
+      return;
+    }
+    const resp = await fetch("./data.json");
+    if (!resp.ok) throw new Error("Не вдалося завантажити data.json");
+    baseCards = await resp.json();
+  }
+
+  async function bootstrap() {
+    applyNightMode();
+    updateNetworkBadge();
+    window.addEventListener("online", updateNetworkBadge);
+    window.addEventListener("offline", updateNetworkBadge);
+
+    document.getElementById("btn-night").addEventListener("click", () => {
+      state.night = !state.night;
+      saveState();
+      applyNightMode();
+    });
+
+    // Tabs
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ui.tab = btn.dataset.tab;
+        document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${ui.tab}`));
+        window.scrollTo({ top: 0, behavior: "instant" });
+      });
+    });
+
+    // Handbook controls
+    document.getElementById("kb-search").addEventListener("input", (e) => {
+      ui.search = e.target.value;
+      ui.cardIndex = 0;
+      renderHandbook();
+    });
+
+    document.getElementById("btn-view-mode").addEventListener("click", (e) => {
+      ui.viewMode = ui.viewMode === "list" ? "cards" : "list";
+      ui.quizRevealed = false;
+      e.target.textContent = ui.viewMode === "list" ? "Режим: Картки" : "Режим: Список";
+      renderHandbook();
+    });
+
+    document.getElementById("btn-unmastered").addEventListener("click", (e) => {
+      ui.onlyUnmastered = !ui.onlyUnmastered;
+      ui.cardIndex = 0;
+      e.target.classList.toggle("btn-primary", ui.onlyUnmastered);
+      renderHandbook();
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (ui.tab !== "handbook" || ui.viewMode !== "cards") return;
+      const len = filteredCards().length;
+      if (!len) return;
+      if (e.key === "ArrowRight") stepCard(1, len);
+      if (e.key === "ArrowLeft") stepCard(-1, len);
+    });
+
+    try {
+      await loadCardsData();
+    } catch (err) {
+      document.getElementById("kb-container").innerHTML = `<div class="panel">${escapeHtml(err.message)}</div>`;
+    }
+
+    renderHandbook();
+    renderChecklist();
+    setupOpsec();
+    setupNavigation();
+    setupBaseTools();
+    initServiceWorker();
+  }
+
+  document.addEventListener("DOMContentLoaded", bootstrap);
+})();

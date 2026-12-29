@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="uk" data-build="__BUILD_VERSION__">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#111315">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Довідник">
+  <title>Польовий Довідник</title>
+  __PWA_HEAD__
+  __STYLES_BLOCK__
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-title">Польовий Довідник</span>
+        <span class="brand-sub">OFFLINE PWA • __BUILD_VERSION__</span>
+      </div>
+      <div class="topbar-actions">
+        <span id="net-badge" class="badge-net">OFFLINE</span>
+        <button id="btn-night" class="btn btn-sm btn-night" type="button">Ніч</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- TAB 1: HANDBOOK -->
+      <section id="tab-handbook" class="tab-panel active">
+        <input id="kb-search" type="text" placeholder="Пошук: MARCH, турнікет, MGRS, затримка, ICAO...">
+        <div id="cat-chips" class="chips"></div>
+        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+          <button id="btn-view-mode" class="btn btn-sm" type="button">Режим: Картки</button>
+          <button id="btn-unmastered" class="btn btn-sm" type="button">Тільки невивчені</button>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-meta">
+            <span id="progress-label">Засвоєно: 0 / 0</span>
+            <span id="progress-pct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progress-fill" class="progress-fill" style="width:0%"></div>
+          </div>
+        </div>
+        <div id="kb-container"></div>
+      </section>
+
+      <!-- TAB 2: OPSEC -->
+      <section id="tab-opsec" class="tab-panel">
+        <div class="panel">
+          <h2 class="panel-title">Очищення метаданих фото (локально)</h2>
+          <p class="muted" style="margin-top:0;">
+            Файли не передаються в мережу. Зображення перекодовуються через локальний Canvas із повним видаленням EXIF, GPS, моделі камери, XMP та з нейтральною назвою.
+          </p>
+          <div id="exif-drop" class="dropzone">
+            <strong>Вибери одне або кілька фото (JPG / PNG / WebP)</strong>
+            <div class="muted" style="margin-top:4px;">Натисни тут або перетягни файли</div>
+            <input id="exif-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+          </div>
+          <label class="field-label" for="exif-quality">Якість JPEG: <span id="exif-quality-val" class="mono">90%</span></label>
+          <input id="exif-quality" type="range" min="0.6" max="0.98" step="0.02" value="0.9" style="width:100%;accent-color:var(--accent);">
+          <div class="row" style="margin-top:10px;">
+            <button id="exif-dl-all" class="btn btn-primary btn-sm" type="button" style="display:none;">Зберегти всі очищені</button>
+          </div>
+          <div id="exif-results"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: NAVIGATION -->
+      <section id="tab-nav" class="tab-panel">
+        <div class="panel">
+          <h2 class="panel-title">Конвертер координат (WGS-84 ↔ MGRS ↔ УСК-2000)</h2>
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="nav-lat">Широта (WGS-84)</label>
+              <input id="nav-lat" type="text" inputmode="decimal" value="50.450100">
+            </div>
+            <div>
+              <label class="field-label" for="nav-lon">Довгота (WGS-84)</label>
+              <input id="nav-lon" type="text" inputmode="decimal" value="30.523400">
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <button id="btn-from-wgs" class="btn btn-primary btn-sm" type="button">З WGS-84</button>
+          </div>
+
+          <label class="field-label" for="nav-mgrs">MGRS</label>
+          <div class="row">
+            <input id="nav-mgrs" type="text" placeholder="36U UA 24182 91608" style="flex:1;">
+            <button id="btn-from-mgrs" class="btn btn-sm" type="button">З MGRS</button>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="nav-usk-x">УСК-2000 X (Північ)</label>
+              <input id="nav-usk-x" type="number" placeholder="5593954">
+            </div>
+            <div>
+              <label class="field-label" for="nav-usk-y">УСК-2000 Y (Схід + зона)</label>
+              <input id="nav-usk-y" type="number" placeholder="6324226">
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <button id="btn-from-usk" class="btn btn-sm" type="button">З УСК-2000</button>
+          </div>
+
+          <div id="nav-coord-out" class="result-box">Натисни «З WGS-84», «З MGRS» або «З УСК-2000» для перерахунку.</div>
+          <p class="muted" style="margin:8px 0 0;">УСК-2000 використовує еліпсоїд Красовського (6° зони Гаусса-Крюгера, стандартний зсув EPSG:5584, польова точність ~1–2 м).</p>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">Азимут і магнітне схилення</h2>
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="az-val">Вхідний азимут (°)</label>
+              <input id="az-val" type="number" value="65" step="0.5">
+            </div>
+            <div>
+              <label class="field-label" for="az-type">Тип азимута</label>
+              <select id="az-type">
+                <option value="true">Істинний (по карті)</option>
+                <option value="mag">Магнітний (по компасу)</option>
+              </select>
+            </div>
+          </div>
+          <label class="field-label" for="az-decl">Магнітне схилення (°; східне +, західне −)</label>
+          <input id="az-decl" type="number" value="7.5" step="0.1">
+
+          <div class="compass-wrap">
+            <svg viewBox="0 0 200 200" width="176" height="176" aria-label="Компас">
+              <circle cx="100" cy="100" r="88" fill="none" stroke="var(--border)" stroke-width="2"/>
+              <circle cx="100" cy="100" r="76" fill="none" stroke="var(--border)" stroke-dasharray="2 6" stroke-width="2"/>
+              <text x="100" y="26" text-anchor="middle" fill="var(--accent)" font-size="13" font-weight="700" font-family="monospace">N</text>
+              <text x="176" y="104" text-anchor="middle" fill="var(--muted)" font-size="12" font-family="monospace">E</text>
+              <text x="100" y="182" text-anchor="middle" fill="var(--muted)" font-size="12" font-family="monospace">S</text>
+              <text x="24" y="104" text-anchor="middle" fill="var(--muted)" font-size="12" font-family="monospace">W</text>
+              <g id="compass-back">
+                <line x1="100" y1="100" x2="100" y2="34" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 4"/>
+              </g>
+              <g id="compass-needle">
+                <polygon points="100,28 107,100 100,92 93,100" fill="var(--accent)"/>
+              </g>
+              <circle cx="100" cy="100" r="5" fill="var(--text)"/>
+            </svg>
+          </div>
+          <div id="az-out" class="result-box"></div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">Формула тисячної (дальність до цілі)</h2>
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="mil-size">Розмір цілі H (м)</label>
+              <input id="mil-size" type="number" value="1.7" step="0.1">
+            </div>
+            <div>
+              <label class="field-label" for="mil-angle">Кут Y (тисячних)</label>
+              <input id="mil-angle" type="number" value="5" step="0.5">
+            </div>
+          </div>
+          <label class="field-label" for="mil-scale">Шкала оптики</label>
+          <select id="mil-scale">
+            <option value="6000">6000 (пострадянська оптика)</option>
+            <option value="6400">6400 (NATO / mil)</option>
+          </select>
+          <div id="mil-out" class="result-box"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: BASE / SETTINGS -->
+      <section id="tab-base" class="tab-panel">
+        <div id="sw-status" class="status-banner">Перевірка статусу офлайн-кешу...</div>
+
+        <div class="panel">
+          <h2 class="panel-title">Чеклист підготовки пристрою</h2>
+          <div id="checklist-wrap"></div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">Додати локальну картку</h2>
+          <p class="muted" style="margin-top:0;">Зберігається виключно на цьому пристрої (localStorage), ніколи не потрапляє в Git.</p>
+          <form id="custom-card-form">
+            <label class="field-label" for="cc-title">Заголовок</label>
+            <input id="cc-title" type="text" placeholder="Наприклад: Чеклист перевірки спорядження" required>
+            <label class="field-label" for="cc-cat">Категорія</label>
+            <select id="cc-cat">
+              <option value="Такмед">Такмед</option>
+              <option value="Зв'язок">Зв'язок</option>
+              <option value="Навігація">Навігація</option>
+              <option value="Зброя">Зброя</option>
+              <option value="OPSEC">OPSEC</option>
+              <option value="Служба">Служба</option>
+            </select>
+            <label class="field-label" for="cc-steps">Пункти (кожен з нового рядка)</label>
+            <textarea id="cc-steps" placeholder="Крок 1&#10;Крок 2&#10;Крок 3" required></textarea>
+            <div class="row" style="margin-top:10px;">
+              <button class="btn btn-primary" type="submit">Зберегти картку</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">Бекап та обслуговування</h2>
+          <label class="field-label" for="backup-pass">Пароль для шифрування бекапу AES-256-GCM (необов'язково)</label>
+          <input id="backup-pass" type="password" placeholder="Залиш порожнім для звичайного JSON або введи пароль">
+          <div class="row" style="margin-top:12px;">
+            <button id="btn-export" class="btn btn-primary btn-sm" type="button">Експорт бекапу</button>
+            <button id="btn-import" class="btn btn-sm" type="button">Імпорт бекапу</button>
+            <input id="import-file" type="file" accept=".json,application/json" hidden>
+            <button id="btn-sw-update" class="btn btn-sm" type="button">Оновити кеш</button>
+          </div>
+          <div class="row" style="margin-top:12px;">
+            <button id="btn-wipe" class="btn btn-danger btn-sm" type="button">Стерти всі локальні дані</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Навігація">
+      <button class="nav-btn active" data-tab="handbook" type="button">
+        <span class="nav-ico">[≡]</span>
+        <span>Довідник</span>
+      </button>
+      <button class="nav-btn" data-tab="opsec" type="button">
+        <span class="nav-ico">[×]</span>
+        <span>OPSEC</span>
+      </button>
+      <button class="nav-btn" data-tab="nav" type="button">
+        <span class="nav-ico">[⌖]</span>
+        <span>Навігація</span>
+      </button>
+      <button class="nav-btn" data-tab="base" type="button">
+        <span class="nav-ico">[⚙]</span>
+        <span>База</span>
+      </button>
+    </nav>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  __SCRIPTS_BLOCK__
+</body>
+</html>

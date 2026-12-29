@@ -1,0 +1,16 @@
+# Build artifacts (built automatically by scripts/build.py & GitHub Actions)
+dist/
+
+# Local private data & backups (NEVER commit real field notes or backups)
+*.backup.json
+*.enc.json
+private/
+local-notes/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+.vscode/
+.idea/

@@ -22,7 +22,7 @@ SRC_DIR = ROOT / "src"
 PWA_DIR = ROOT / "pwa"
 DIST_DIR = ROOT / "dist"
 
-JS_ORDER = ["diagrams.js", "qr.js", "nav.js", "exif.js", "crypto.js", "uav.js", "squad.js", "fieldops.js", "app.js"]
+JS_ORDER = ["diagrams.js", "qr.js", "nav.js", "v21_ui.js", "v22_nav_plus.js", "exif.js", "crypto.js", "uav.js", "squad.js", "v23_squad_plus.js", "v24_srs.js", "fieldops.js", "app.js"]
 
 
 def load_all_cards() -> list[dict]:
@@ -52,7 +52,7 @@ def compute_build_version(cards_json: str) -> str:
         PWA_DIR / "icon.svg",
     ]:
         h.update(p.read_bytes())
-    return "v2.0.0-" + h.hexdigest()[:8]
+    return "v2.4.0-" + h.hexdigest()[:8]
 
 
 def main() -> None:
@@ -126,6 +126,11 @@ def main() -> None:
     )
     (DIST_DIR / "portable.html").write_text(portable_html, encoding="utf-8")
 
+    sums = []
+    for p in sorted(DIST_DIR.iterdir()):
+        if p.is_file() and p.name != "SHA256SUMS":
+            sums.append(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}")
+    (DIST_DIR / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
     print(f"Built Field Handbook {build_version}: {len(cards)} cards")
     print(f"  PWA dir:      {DIST_DIR}")
     print(f"  Portable:     {DIST_DIR / 'portable.html'} ({(DIST_DIR / 'portable.html').stat().st_size // 1024} KB)")

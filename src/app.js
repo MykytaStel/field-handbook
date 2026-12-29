@@ -30,6 +30,7 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
+        if (typeof FieldUI !== 'undefined') return FieldUI.migrateState(parsed);
         return {
           mastered: Array.isArray(parsed.mastered) ? parsed.mastered : [],
           bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
@@ -1335,6 +1336,153 @@
     checkBackupReminder();
   }
 
+
+  function applyUiPrefs() {
+    document.body.classList.remove("font-sm", "font-md", "font-lg", "font-xl");
+    document.body.classList.add("font-" + (state.fontScale || "md"));
+    document.body.classList.toggle("night-contrast", state.nightProfile === "contrast");
+    document.body.classList.toggle("compact", Boolean(state.compactList));
+  }
+
+  function updateTqBar() {
+    const bar = document.getElementById("tq-live-bar");
+    if (!bar || typeof FieldOps === "undefined") return;
+    if (!state.tqTimers || !state.tqTimers.length) {
+      bar.classList.remove("show");
+      return;
+    }
+    const first = state.tqTimers[0];
+    bar.textContent = `TQ: ${first.label} (${first.limb}) • ${FieldOps.fmtElapsed(first.ts)} — натисни для деталей`;
+    bar.classList.add("show");
+    bar.onclick = () => {
+      document.querySelector(".nav-btn[data-tab='opsec']")?.click();
+      document.querySelector("[data-subtab='tq']")?.click();
+    };
+  }
+
+  function renderSettingsAndStats() {
+    const srsBox = document.getElementById("srs-stats");
+    if (srsBox && typeof SrsEngine !== "undefined") {
+      const stats = SrsEngine.categoryStats(allCards(), state.mastered, state.srs || {});
+      srsBox.innerHTML = stats.map((s) => {
+        const pct = s.total ? Math.round((s.mastered / s.total) * 100) : 0;
+        return `<div class="result-line"><span>${escapeHtml(s.category)}</span><span>${s.mastered}/${s.total} (${pct}%) ${s.lapses ? "• помилок: " + s.lapses : ""}</span></div>`;
+      }).join("");
+    }
+    const stInfo = document.getElementById("storage-info");
+    if (stInfo && typeof FieldUI !== "undefined") {
+      const kb = (FieldUI.storageEstimateBytes() / 1024).toFixed(1);
+      stInfo.textContent = `localStorage: ~${kb} КБ • Схема v${state.schemaVersion || 2} • Карток: ${allCards().length}`;
+    }
+    const logBox = document.getElementById("sec-log");
+    if (logBox) {
+      const logs = state.securityLog && state.securityLog.length ? state.securityLog : ["Подій ще немає"];
+      logBox.innerHTML = logs.slice().reverse().map((l) => `<div class="result-line"><span>${escapeHtml(l)}</span></div>`).join("");
+    }
+  }
+
+  function setupV24Modules() {
+    applyUiPrefs();
+    updateTqBar();
+    setInterval(updateTqBar, 1000);
+
+    const fontEl = document.getElementById("set-font");
+    const npEl = document.getElementById("set-night-prof");
+    const compEl = document.getElementById("set-compact");
+    const roEl = document.getElementById("set-readonly");
+    const alEl = document.getElementById("set-autolock");
+
+    if (fontEl) {
+      fontEl.value = state.fontScale || "md";
+      fontEl.addEventListener("change", () => { state.fontScale = fontEl.value; saveState(); applyUiPrefs(); });
+    }
+    if (npEl) {
+      npEl.value = state.nightProfile || "soft";
+      npEl.addEventListener("change", () => { state.nightProfile = npEl.value; saveState(); applyUiPrefs(); });
+    }
+    if (compEl) {
+      compEl.checked = Boolean(state.compactList);
+      compEl.addEventListener("change", () => { state.compactList = compEl.checked; saveState(); applyUiPrefs(); });
+    }
+    if (roEl) {
+      roEl.checked = Boolean(state.readOnly);
+      roEl.addEventListener("change", () => { state.readOnly = roEl.checked; saveState(); showToast(state.readOnly ? "Режим Тільки читання" : "Редагування увімкнено"); });
+    }
+    if (alEl) {
+      alEl.value = String(state.vaultAutoLockMin || 0);
+      alEl.addEventListener("change", () => { state.vaultAutoLockMin = Number(alEl.value) || 0; saveState(); });
+    }
+
+    // v2.2 Geodesy+
+    document.getElementById("btn-dd-dms")?.addEventListener("click", () => {
+      const lat = parseFloat(document.getElementById("nav-lat").value) || 50.4501;
+      const lon = parseFloat(document.getElementById("nav-lon").value) || 30.5234;
+      const out = document.getElementById("v22-conv-out");
+      out.style.display = "block";
+      out.innerHTML = `<div class="result-line"><span>DMS</span><strong>${NavPlus.degToDms(lat, true)} ${NavPlus.degToDms(lon, false)}</strong></div>`;
+    });
+    document.getElementById("btn-az-mils")?.addEventListener("click", () => {
+      const az = parseFloat(document.getElementById("az-val").value) || 0;
+      const out = document.getElementById("v22-conv-out");
+      out.style.display = "block";
+      out.innerHTML = `<div class="result-line"><span>6000 / 6400</span><strong>${NavPlus.degToMils(az, 6000).toFixed(0)} / ${NavPlus.degToMils(az, 6400).toFixed(0)}</strong></div>`;
+    });
+    document.getElementById("btn-calc-mid")?.addEventListener("click", () => {
+      try {
+        const a = NavMath.parseAnyCoord(document.getElementById("mid-a").value);
+        const b = NavMath.parseAnyCoord(document.getElementById("mid-b").value);
+        const m = NavPlus.midpoint(a.lat, a.lon, b.lat, b.lon);
+        const mg = NavMath.wgs84ToMgrs(m.lat, m.lon, 4);
+        document.getElementById("v22-shift-out").innerHTML = `<div class="result-line"><span>Середина</span><strong>${mg.mgrs}</strong></div>`;
+      } catch (e) { showToast(e.message); }
+    });
+    document.getElementById("btn-calc-shift")?.addEventListener("click", () => {
+      try {
+        const a = NavMath.parseAnyCoord(document.getElementById("mid-a").value);
+        const br = parseFloat(document.getElementById("az-val").value) || 0;
+        const r = parseFloat(document.getElementById("sh-right").value) || 0;
+        const add = parseFloat(document.getElementById("sh-add").value) || 0;
+        const pt = NavPlus.fireShift(a.lat, a.lon, br, r, add);
+        const mg = NavMath.wgs84ToMgrs(pt.lat, pt.lon, 4);
+        document.getElementById("v22-shift-out").innerHTML = `<div class="result-line"><span>Нова точка</span><strong>${mg.mgrs}</strong></div>`;
+      } catch (e) { showToast(e.message); }
+    });
+    document.getElementById("btn-calc-march")?.addEventListener("click", () => {
+      const sl = NavPlus.slopeCalc(document.getElementById("sl-dist").value, document.getElementById("sl-elev").value);
+      const mh = NavPlus.marchTimeHours(parseFloat(document.getElementById("march-km").value) || 0, Math.max(0, parseFloat(document.getElementById("sl-elev").value) || 0), parseFloat(document.getElementById("march-kg").value) || 12);
+      document.getElementById("v22-march-out").innerHTML = `<div class="result-line"><span>Похил</span><strong>${sl.angleDeg.toFixed(1)}° (${sl.pct.toFixed(1)}%)</strong></div><div class="result-line"><span>Час маршу</span><strong>~${mh.toFixed(1)} год</strong></div>`;
+    });
+    document.getElementById("btn-mgrs-drill")?.addEventListener("click", () => {
+      const q = NavPlus.randomMgrsDrill();
+      document.getElementById("v22-march-out").innerHTML = `<div class="result-line"><span>Тренажер MGRS</span><strong>${q}</strong></div>`;
+    });
+
+    // v2.3 CSV export for gear
+    document.getElementById("btn-csv-gear")?.addEventListener("click", () => {
+      const csv = SquadPlus.gearToCsv(state.gear);
+      downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), "squad-gear.csv");
+      showToast("CSV майна збережено");
+    });
+
+    // Keyboard shortcuts (/ search, n night)
+    window.addEventListener("keydown", (e) => {
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+      if (e.key === "/") { e.preventDefault(); document.getElementById("kb-search")?.focus(); }
+      if (e.key.toLowerCase() === "n") { state.night = !state.night; saveState(); applyNightMode(); }
+    });
+
+    // Refresh settings/stats when switching to tab-settings
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.lastTab = btn.dataset.tab;
+        saveState();
+        if (btn.dataset.tab === "settings") renderSettingsAndStats();
+      });
+    });
+
+    renderSettingsAndStats();
+  }
+
   function setupBaseTools() {
     // Add custom card
     document.getElementById("custom-card-form").addEventListener("submit", (e) => {
@@ -1577,6 +1725,7 @@
     setupUav();
     setupFieldOps();
     setupV2Modules();
+    setupV24Modules();
     setupBaseTools();
     initServiceWorker();
   }

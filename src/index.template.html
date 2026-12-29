@@ -23,6 +23,7 @@
         <button id="btn-night" class="btn btn-sm btn-night" type="button">Ніч</button>
       </div>
     </header>
+    <div id="tq-live-bar" class="tq-live-bar" role="button" tabindex="0"></div>
 
     <main>
       <!-- TAB 1: HANDBOOK -->
@@ -261,7 +262,7 @@
           <div id="squad-content">
             <div class="panel">
               <h2 class="panel-title">Генератор графіка чергувань</h2>
-              <label class="field-label" for="sh-members">Позивні через кому</label>
+              <label class="field-label" for="sh-posts">Кількість постів (1–4)</label><select id="sh-posts"><option value="1">1 пост</option><option value="2">2 пости</option><option value="3">3 пости</option></select><label class="field-label" for="sh-excl">Виключити (на виїзді / відпочинок)</label><input id="sh-excl" type="text" placeholder="Ворон"><label class="field-label" for="sh-members">Позивні через кому</label>
               <input id="sh-members" type="text" placeholder="Сокіл, Граніт, Кедр, Ворон">
               <div class="grid-2">
                 <div>
@@ -281,7 +282,7 @@
                 <button id="btn-gen-shifts24" class="btn btn-primary btn-sm" type="button">Графік на 24 год</button>
                 <button id="btn-gen-shifts48" class="btn btn-sm" type="button">На 48 год</button>
                 <button id="btn-copy-shifts" class="btn btn-sm" type="button">Копіювати</button>
-                <button id="btn-qr-shifts" class="btn btn-sm" type="button">QR</button>
+                <button id="btn-qr-shifts" class="btn btn-sm" type="button">QR</button><button id="btn-csv-gear" class="btn btn-sm" type="button">CSV майна</button>
               </div>
               <div id="sh-out" class="result-box" style="display:none;"><pre id="sh-pre" class="report-pre"></pre></div>
             </div>
@@ -505,6 +506,72 @@
           </div>
           <div id="rh-out" class="result-box"></div>
         </div>
+        <div class="panel">
+          <h2 class="panel-title">Конвертер градусів (DD ↔ DMS) та Азимут→Тисячні</h2>
+          <div class="row">
+            <button id="btn-dd-dms" class="btn btn-sm" type="button">Показати DMS для поточних WGS-84</button>
+            <button id="btn-az-mils" class="btn btn-sm" type="button">Азимут у тисячні (6000/6400)</button>
+          </div>
+          <div id="v22-conv-out" class="result-box" style="display:none;"></div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">Середина маршруту та Коректура (зсув вогню)</h2>
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="mid-a">Точка А</label>
+              <input id="mid-a" type="text" value="50.4501, 30.5234">
+            </div>
+            <div>
+              <label class="field-label" for="mid-b">Точка Б</label>
+              <input id="mid-b" type="text" value="50.4601, 30.5434">
+            </div>
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <button id="btn-calc-mid" class="btn btn-sm" type="button">Середина маршруту</button>
+          </div>
+          <div class="grid-2" style="margin-top:8px;">
+            <div>
+              <label class="field-label" for="sh-right">Вправо (+ м) / Вліво (− м)</label>
+              <input id="sh-right" type="number" value="100">
+            </div>
+            <div>
+              <label class="field-label" for="sh-add">Дальше (+ м) / Ближче (− м)</label>
+              <input id="sh-add" type="number" value="200">
+            </div>
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <button id="btn-calc-shift" class="btn btn-primary btn-sm" type="button">Перенести точку від Точки А</button>
+          </div>
+          <div id="v22-shift-out" class="result-box"></div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">Похил місцевості, Марш та Тренажер MGRS</h2>
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="sl-dist">Відстань (м)</label>
+              <input id="sl-dist" type="number" value="500">
+            </div>
+            <div>
+              <label class="field-label" for="sl-elev">Перевищення (+/− м)</label>
+              <input id="sl-elev" type="number" value="45">
+            </div>
+            <div>
+              <label class="field-label" for="march-km">Марш (км)</label>
+              <input id="march-km" type="number" value="8">
+            </div>
+            <div>
+              <label class="field-label" for="march-kg">Вага (кг)</label>
+              <input id="march-kg" type="number" value="18">
+            </div>
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <button id="btn-calc-march" class="btn btn-sm" type="button">Розрахувати похил і марш</button>
+            <button id="btn-mgrs-drill" class="btn btn-sm" type="button">Тренажер MGRS</button>
+          </div>
+          <div id="v22-march-out" class="result-box"></div>
+        </div>
       </section>
 
       <!-- TAB: UAV / POWER MODULE -->
@@ -651,6 +718,56 @@
           </div>
         </div>
       </section>
+      <!-- TAB 5: SETTINGS & ANALYTICS -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="panel">
+          <h2 class="panel-title">Інтерфейс і доступність</h2>
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="set-font">Розмір шрифту</label>
+              <select id="set-font">
+                <option value="sm">S (Компактний)</option>
+                <option value="md" selected>M (Стандарт)</option>
+                <option value="lg">L (Збільшений)</option>
+                <option value="xl">XL (Максимальний)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="set-night-prof">Профіль «Ніч»</label>
+              <select id="set-night-prof">
+                <option value="soft">М'який червоний</option>
+                <option value="contrast">Висококонтрастний</option>
+              </select>
+            </div>
+          </div>
+          <label class="check-item" style="margin-top:8px;">
+            <input type="checkbox" id="set-compact">
+            <span>Компактний список карток (лише заголовки)</span>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" id="set-readonly">
+            <span>Режим «Тільки читання» (захист від випадкового видалення)</span>
+          </label>
+          <label class="field-label" for="set-autolock">Автоблокування Сейфа (хв, 0 = вимк.)</label>
+          <select id="set-autolock">
+            <option value="0">Вимкнено</option>
+            <option value="1">1 хв</option>
+            <option value="5">5 хв</option>
+            <option value="15">15 хв</option>
+          </select>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">Аналітика засвоєння (SRS)</h2>
+          <div id="srs-stats" class="result-box"></div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">Сховище та журнал безпеки</h2>
+          <div id="storage-info" class="status-banner"></div>
+          <div id="sec-log" class="result-box" style="font-size:12px;"></div>
+        </div>
+      </section>
     </main>
 
     <nav class="bottom-nav" aria-label="Навігація">
@@ -671,8 +788,12 @@
         <span>БПЛА</span>
       </button>
       <button class="nav-btn" data-tab="base" type="button">
-        <span class="nav-ico">[⚙]</span>
+        <span class="nav-ico">[DB]</span>
         <span>База</span>
+      </button>
+      <button class="nav-btn" data-tab="settings" type="button">
+        <span class="nav-ico">[⚙]</span>
+        <span>Налашт.</span>
       </button>
     </nav>
   </div>
